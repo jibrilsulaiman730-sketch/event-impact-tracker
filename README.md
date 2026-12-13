@@ -1,0 +1,84 @@
+# Event Impact Tracker Saham IDX
+
+Mengukur apakah berita dan keterbukaan informasi emiten Tbk menggerakkan harga sahamnya,
+dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
+
+> Alat analisis, bukan rekomendasi beli/jual. Hasil event study menunjukkan asosiasi
+> statistik pada jendela waktu tertentu, bukan bukti sebab-akibat.
+
+## Isi
+
+| Berkas | Fungsi |
+|---|---|
+| `eit/data.py` | Muat harga (yfinance `.JK` / CSV) dan peristiwa; susun di atas kalender hari bursa IHSG |
+| `eit/event_study.py` | Market model, AR, CAR, uji-t, bacaan pola, AAR/CAAR per kategori |
+| `eit/idx_rules.py` | Penanda khusus IDX: ARA/ARB, hari tanpa transaksi, suspensi |
+| `eit/export.py` | Spreadsheet validasi (rumus Excel), JSON untuk dashboard |
+| `eit/universe.py` | Daftar saham BEI (screener Yahoo) dan unduhan harga massal |
+| `eit/screener.py` | Screener abnormal return seluruh saham; event study isu ke emiten sumber dan terdampak |
+| `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
+| `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
+| `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
+| `data/events_ADHI.csv` | Contoh peristiwa ADHI 2026 dari pemberitaan (dengan tautan sumber) |
+| `tests/` | Uji otomatis, termasuk pencocokan dengan perhitungan manual |
+
+## Memulai
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q                       # 10 uji
+python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
+python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
+    --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
+streamlit run app.py
+python run_all.py --refresh   # seluruh saham IHSG: screener + uji efek berganda isu
+```
+
+CSV harga: kolom `date`, `close` (atau `adj close`), `volume` (opsional).
+CSV peristiwa: `id, tanggal, jam, judul, kategori, sumber_jenis, sentimen, url`
+(`jam` dalam WIB, boleh kosong).
+
+## Metodologi
+
+1. **t=0**: hari bursa pertama pada/sesudah tanggal berita; bila `jam` ≥ 16:00 WIB, hari bursa berikutnya.
+2. **Periode estimasi** t−130 s.d. t−11 (minimal 60 hari valid). Hari suspensi, hari tanpa transaksi
+   dan hari pertama setelah jeda dibuang dari estimasi.
+3. **Market model** `E(R_it) = α_i + β_i R_mt` dengan OLS terhadap return IHSG.
+4. **AR** `R_it − E(R_it)`; **CAR** jumlah AR pada [−10,+10], [−1,+1], [0,+5], [−10,−1], [+2,+10].
+5. **Uji-t** `t = CAR / (σ_AR √L)`, df = n_estimasi − 2; L = jumlah hari ber-AR di jendela.
+   Lintas peristiwa: `t = CAAR / (sd(CAR_i)/√N)`, df = N − 1.
+6. **Bacaan pola** (heuristik, |t| ≥ nilai kritis):
+   CAR[−10,−1] signifikan → bergerak sebelum berita; CAR[−1,+1] signifikan dan CAR[+2,+10]
+   searah → underreaction, berlawanan → overreaction; hanya CAR[−1,+1] → diserap cepat.
+
+**Penyesuaian IDX.** Kalender memakai hari bursa IHSG. Hari ketika saham tidak punya data
+(biasanya suspensi) diberi AR kosong; return hari pembukaan kembali adalah akumulasi dan ditandai.
+Peristiwa yang t=0-nya jatuh saat suspensi tidak dinilai. Hari yang menyentuh batas ARA/ARB ditandai.
+Batas ARA/ARB di `idx_rules.py` adalah nilai bawaan; cocokkan dengan ketentuan BEI yang berlaku.
+Peristiwa lain dalam ±1 hari bursa ditandai *bertumpuk*.
+
+## Gate 1: validasi terhadap spreadsheet
+
+`run.py` menulis `output/<KODE>_validasi.xlsx`: satu sheet per peristiwa, berisi data periode
+estimasi dan jendela, dengan α, β, σ, AR, CAR dan t yang dihitung ulang oleh rumus Excel
+(`INTERCEPT`, `SLOPE`, `STEYX`, `SUMIFS`) di samping angka dari Python. Pada data uji,
+selisih terbesar keduanya sekitar 10⁻¹³.
+
+## Status terhadap brief
+
+- [x] Mesin AR/CAR/uji-t otomatis, cocok dengan perhitungan manual
+- [x] Grafik harga + penanda berita, panel event study (Streamlit)
+- [x] CAAR per kategori (fitur V3, sudah tersedia di mesin)
+- [ ] Grafik 1 emiten dengan minimal 20 berita bertanda: contoh ADHI baru memuat 9 peristiwa,
+      dan saham ADHI disuspensi sejak akhir Agustus 2026, jadi kurang cocok sebagai emiten MVP
+- [x] Data harga asli dari Yahoo Finance (`.JK` dan `^JKSE`, harga disesuaikan)
+- [ ] V2: keterbukaan IDX otomatis, klasifikasi berita, PostgreSQL
+- [x] V3: screener gerakan abnormal untuk seluruh saham IHSG yang likuid (`run_all.py`);
+      pencocokan "tanpa berita" baru terhadap isu di dashboard, belum terhadap keterbukaan BEI
+- [ ] V3: notifikasi
+
+## Catatan cakupan
+
+Screener Yahoo untuk bursa JKT memuat 839 saham dan melewatkan sebagian saham yang disuspensi.
+`run_all.py` mengunduh terpisah emiten yang disebut di berkas isu. Screener hanya memindai saham
+dengan median nilai transaksi ≥ Rp1 miliar per hari dan minimal 60 hari valid di periode estimasi.
