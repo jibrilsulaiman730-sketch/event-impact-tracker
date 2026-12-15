@@ -8,9 +8,12 @@ API memanggil modul yang sudah ada (eit.*, analisis/bbm_kenaikan.py) tanpa mengu
 """
 from __future__ import annotations
 
+import base64
 import importlib.util
 import io
 import math
+import os
+import secrets
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -18,8 +21,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -31,6 +34,33 @@ DATA = ROOT / "data"
 STATIC = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="Event Impact Tracker Saham IDX", version="1.0")
+
+# Password opsional untuk deploy publik: set DASHBOARD_PASSWORD (dan DASHBOARD_USER, bawaan "admin").
+# Tanpa variabel itu dashboard terbuka, seperti saat dijalankan lokal.
+AUTH_USER = os.environ.get("DASHBOARD_USER", "admin")
+AUTH_PASS = os.environ.get("DASHBOARD_PASSWORD", "")
+PUBLIC_PATHS = {"/healthz"}
+
+
+@app.middleware("http")
+async def basic_auth(request: Request, call_next):
+    if not AUTH_PASS or request.url.path in PUBLIC_PATHS:
+        return await call_next(request)
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("basic "):
+        try:
+            user, _, pw = base64.b64decode(header[6:]).decode("utf-8").partition(":")
+        except (ValueError, UnicodeDecodeError):
+            user, pw = "", ""
+        if secrets.compare_digest(user, AUTH_USER) and secrets.compare_digest(pw, AUTH_PASS):
+            return await call_next(request)
+    return Response("Butuh login", status_code=401, headers={"WWW-Authenticate": 'Basic realm="Event Impact Tracker"'})
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz() -> JSONResponse:
+    """Untuk health check layanan cloud (tidak butuh login)."""
+    return JSONResponse({"status": "ok"})
 
 
 # ---------- utilitas ----------

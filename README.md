@@ -30,7 +30,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                       # 30 uji
+python -m pytest -q                       # 31 uji
 python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
 python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
     --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
@@ -58,6 +58,56 @@ Tab yang tersedia:
 
 Dokumentasi API otomatis ada di http://127.0.0.1:8000/docs. Grafik memakai plotly.js dari paket Python
 `plotly`, jadi tidak butuh CDN. Harga dari Yahoo Finance dan pencarian berita butuh internet.
+
+### Deploy dashboard ke cloud
+
+Repo ini menyertakan berkas-berkas berikut:
+
+| Berkas | Fungsi |
+|---|---|
+| `Dockerfile` | Image dashboard (Python 3.12, pengguna non-root, health check `/healthz`, port dari `$PORT`) |
+| `requirements-web.txt` | Dependensi minimum untuk image |
+| `render.yaml` | Blueprint Render |
+| `.github/workflows/ci.yml` | Uji dan build image di setiap PR; push image ke `ghcr.io/<pemilik>/event-impact-tracker` saat ada push ke `main` |
+
+**Wajib untuk deploy publik:** set `DASHBOARD_PASSWORD` (dan opsional `DASHBOARD_USER`, bawaan `admin`).
+Tanpa password, siapa pun yang tahu URL bisa memakai dashboard dan memicu pengambilan data dari Yahoo,
+Google News, dan Stockbit atas nama server Anda.
+
+Pilih salah satu layanan:
+
+- **Render** (paling mudah)
+  1. Render, lalu *New*, lalu *Blueprint*, lalu pilih repo ini. `render.yaml` dibaca otomatis.
+  2. Isi `DASHBOARD_PASSWORD` saat diminta, lalu *Apply*.
+  3. Setiap push ke `main` di-deploy ulang otomatis.
+  4. Paket gratis tidur saat tidak dipakai; permintaan pertama sesudahnya lambat.
+- **Railway:** *New Project*, lalu *Deploy from GitHub repo*. Dockerfile terdeteksi otomatis. Tambahkan variabel
+  `DASHBOARD_PASSWORD`, lalu *Settings*, lalu *Networking*, lalu *Generate Domain*.
+- **Fly.io**
+  ```bash
+  fly launch --no-deploy          # pakai Dockerfile; pilih region sin (Singapura)
+  fly secrets set DASHBOARD_PASSWORD=...
+  fly deploy
+  ```
+- **Google Cloud Run**
+  ```bash
+  gcloud run deploy event-impact-tracker --source . --region asia-southeast2 \
+      --allow-unauthenticated --set-env-vars DASHBOARD_PASSWORD=...
+  ```
+  Untuk password, lebih aman memakai Secret Manager: `--set-secrets DASHBOARD_PASSWORD=nama-secret:latest`.
+- **Server sendiri / VPS**
+  ```bash
+  docker build -t eit-dashboard .
+  docker run -d -p 80:8000 -e DASHBOARD_PASSWORD=... --restart unless-stopped eit-dashboard
+  ```
+  Bisa juga memakai image dari GHCR setelah CI berjalan: `docker run ... ghcr.io/<pemilik>/event-impact-tracker:latest`.
+  Image GHCR bersifat privat secara bawaan; ubah visibilitasnya di halaman *Packages* GitHub bila perlu.
+
+Catatan:
+
+- Folder `output/` (cache harga BBM dan screener) tidak ikut image dan hilang setiap kali kontainer diganti.
+  Pada pemakaian pertama di tab *Dampak BBM*, klik *Unduh data*.
+- Data `data/` dan `laporan/` ikut di-image saat build. Perubahan data perlu di-push agar ter-deploy ulang.
 
 ### Penelusuran rumor
 

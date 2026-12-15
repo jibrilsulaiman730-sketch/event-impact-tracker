@@ -77,3 +77,12 @@ def test_rumor(monkeypatch):
     b = r.json()
     assert b["linimasa"]["pertama"]["media"] == "Kontan"
     assert b["volume"]["status"] == "ok" and b["siapa_untung"] and b["markdown"].startswith("# Penelusuran")
+
+
+def test_healthz_and_optional_password(monkeypatch):
+    assert client.get("/healthz").json() == {"status": "ok"}
+    monkeypatch.setattr(server, "AUTH_PASS", "rahasia")
+    assert client.get("/api/ringkasan").status_code == 401
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/api/ringkasan", auth=("admin", "salah")).status_code == 401
+    assert client.get("/api/ringkasan", auth=("admin", "rahasia")).status_code == 200
