@@ -10,6 +10,7 @@
 2. **Arahnya cukup konsisten** untuk tiga kelompok: **konsumer & ritel**, **otomotif**, dan **pembiayaan kendaraan** cenderung negatif di jendela [−10, +10] pada ketiga peristiwa. Besarnya kecil (sekitar −1% s.d. −6%).
 3. **Distribusi BBM & energi** tidak konsisten: positif pada 2022, tetapi itu terdorong reli harga minyak saat itu (MEDC +36% sebelum pengumuman).
 4. **Pagi ini (sebelum postingan Stockbit)** konsumer dan pembiayaan sudah melemah lebih dari pasar. Namun waktu terbit artikel Reuters tidak diketahui, jadi pelemahan ini belum bisa dikaitkan dengan berita.
+5. **Sesi 2 (sesudah postingan)** reaksinya kecil dan tidak signifikan: konsumer −0,4%, pembiayaan −0,4%, otomotif +0,3%. Arahnya sebagian sesuai pola historis, tetapi pasar belum bereaksi kuat terhadap usulan yang belum final.
 
 ## Metode
 
@@ -73,7 +74,22 @@ Data Yahoo per 11:55 WIB, yaitu sesi 1, **sebelum** postingan Stockbit 12:05. IH
 
 AR = return − β × return IHSG, dengan β dari 130 hari bursa terakhir.
 
-Reaksi sesi 2 (13:30–15:50 WIB) terhadap harga penutupan sesi 1 akan ditambahkan setelah bursa tutup. Selisih itulah ukuran yang paling bersih untuk reaksi terhadap berita ini.
+### Sesi 2: sesudah postingan Stockbit
+
+Harga terakhir sesi 1 (11:55 WIB) dibandingkan dengan penutupan (bar 16:05 WIB). Inilah ukuran paling bersih untuk reaksi terhadap postingan, karena postingan terbit saat jeda siang. IHSG −0,19%.
+
+| Kelompok | Rata-rata AR sesi 2 | t (perkiraan) | Saham yang turun | Yang paling lemah |
+|---|---|---|---|---|
+| Konsumer & ritel | −0,43% | −1,0 | 6 dari 10 | SIDO −1,6%, MIDI −1,6%, UNVR −1,2% |
+| Pembiayaan kendaraan | −0,43% | −0,6 | 2 dari 4 | BFIN −1,8% |
+| Transportasi & logistik | −0,29% | −0,4 | 2 dari 6 | TRJA −1,9% |
+| Bank | −0,25% | −0,3 | 2 dari 3 | BBCA −1,1% |
+| Distribusi BBM & energi | +0,07% | +0,1 | 2 dari 5 | AKRA +0,6%, PGAS +0,5% (naik) |
+| Otomotif & suku cadang | +0,30% | +0,6 | 0 dari 7 | ASII +1,1% (naik) |
+
+t dihitung dari simpangan baku residual harian portofolio kelompok × √0,45 (porsi sesi 2 dan penutupan dalam satu hari bursa). Ini perkiraan kasar.
+
+**Bacaan:** tidak ada reaksi yang signifikan. Konsumer & ritel dan pembiayaan kendaraan sedikit melemah, searah dengan pola historis. Otomotif justru naik, dan distribusi BBM datar. Pasar tampaknya memperlakukan berita ini sebagai usulan yang belum final, atau sudah mengantisipasinya.
 
 ## Catatan dan keterbatasan
 
