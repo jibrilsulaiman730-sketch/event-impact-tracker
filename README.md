@@ -21,6 +21,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `eit/penelusuran.py` | Penelusuran rumor: siapa yang pertama memberitakan, narasumber atau saling kutip, bantahan, kepemilikan, volume, siapa yang diuntungkan |
 | `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
 | `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
+| `web/` | Dashboard web (FastAPI + HTML/JS): event study, Stockbit, penelusuran rumor, dampak BBM, isu & berita |
 | `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
 | `data/events_ADHI.csv` | Contoh peristiwa ADHI 2026 dari pemberitaan (dengan tautan sumber) |
 | `tests/` | Uji otomatis, termasuk pencocokan dengan perhitungan manual |
@@ -29,13 +30,34 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                       # 24 uji
+python -m pytest -q                       # 30 uji
 python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
 python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
     --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
 streamlit run app.py
 python run_all.py --refresh   # seluruh saham IHSG: screener + uji efek berganda isu
 ```
+
+### Dashboard web
+
+```bash
+pip install -r requirements.txt
+uvicorn web.server:app --reload          # buka http://127.0.0.1:8000
+```
+
+Tab yang tersedia:
+
+| Tab | Isi |
+|---|---|
+| **Ringkasan** | Angka utama dan pembaca laporan di `laporan/` |
+| **Event study** | Grafik harga, volume, dan penanda berita; panel AR/CAR per peristiwa; CAAR per kategori. Peristiwa dari `data/events_<KODE>.csv`, CSV yang ditempel, atau tautan Stockbit |
+| **Stockbit** | Ambil postingan dari tautan; tampilkan isi, kode saham, sentimen, dan baris peristiwa |
+| **Penelusuran rumor** | Siapa yang pertama, narasumber atau saling kutip, bantahan, kepemilikan, volume, siapa yang diuntungkan; laporan bisa diunduh |
+| **Dampak BBM** | CAR portofolio per kelompok untuk kenaikan BBM 2013/2014/2022, plus reaksi intraday terakhir (`output/bbm`). Klik *Unduh data* pada pemakaian pertama |
+| **Isu & berita** | Tabel `data/isu_publik.csv` dengan pencarian, dan berita tambahan |
+
+Dokumentasi API otomatis ada di http://127.0.0.1:8000/docs. Grafik memakai plotly.js dari paket Python
+`plotly`, jadi tidak butuh CDN. Harga dari Yahoo Finance dan pencarian berita butuh internet.
 
 ### Penelusuran rumor
 

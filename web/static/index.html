@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event Impact Tracker Saham IDX</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/vendor/plotly.min.js" charset="utf-8"></script>
+</head>
+<body>
+<aside class="nav">
+  <div class="brand">Event Impact<br><span>Tracker IDX</span></div>
+  <button class="tab active" data-tab="ringkasan">Ringkasan</button>
+  <button class="tab" data-tab="event">Event study</button>
+  <button class="tab" data-tab="stockbit">Stockbit</button>
+  <button class="tab" data-tab="rumor">Penelusuran rumor</button>
+  <button class="tab" data-tab="bbm">Dampak BBM</button>
+  <button class="tab" data-tab="isu">Isu &amp; berita</button>
+  <p class="disclaimer">Alat analisis, bukan rekomendasi beli/jual. Hasil event study menunjukkan asosiasi statistik, bukan sebab-akibat.</p>
+</aside>
+
+<main>
+  <!-- Ringkasan -->
+  <section id="ringkasan" class="panel active">
+    <h1>Ringkasan</h1>
+    <div class="cards" id="kpi"></div>
+    <h2>Laporan</h2>
+    <div class="row">
+      <select id="laporanPilih"></select>
+      <button id="laporanBuka">Buka</button>
+    </div>
+    <article id="laporanIsi" class="markdown"></article>
+  </section>
+
+  <!-- Event study -->
+  <section id="event" class="panel">
+    <h1>Event study</h1>
+    <form id="evForm" class="form">
+      <label>Kode emiten <input name="ticker" value="ADHI" required></label>
+      <label>Estimasi <span class="pair"><input name="est0" type="number" value="-130"> s.d. <input name="est1" type="number" value="-11"></span></label>
+      <label>Jendela <span class="pair"><input name="w0" type="number" value="-10"> s.d. <input name="w1" type="number" value="10"></span></label>
+      <label>Taraf <select name="alpha"><option>0.01</option><option selected>0.05</option><option>0.10</option></select></label>
+      <label class="wide">Tautan Stockbit tambahan (satu per baris)<textarea name="stockbit" rows="2" placeholder="https://stockbit.com/post/37906257"></textarea></label>
+      <label class="wide">CSV peristiwa (opsional; kosong = data/events_&lt;KODE&gt;.csv)<textarea name="csv" rows="3" placeholder="id,tanggal,jam,judul,kategori,sumber_jenis,sentimen,url"></textarea></label>
+      <button type="submit">Hitung</button>
+    </form>
+    <div class="status" id="evStatus"></div>
+    <div id="evChart" class="chart"></div>
+    <div class="grid2">
+      <div><h2>Peristiwa</h2><div id="evTable" class="tablewrap"></div></div>
+      <div><h2 id="evDetailTitle">Detail</h2><div id="evDetail"></div><div id="evPath" class="chart small"></div></div>
+    </div>
+    <h2>Rata-rata reaksi per kategori (CAAR [−1, +1])</h2>
+    <div id="evKat" class="tablewrap"></div>
+  </section>
+
+  <!-- Stockbit -->
+  <section id="stockbit" class="panel">
+    <h1>Ambil postingan Stockbit</h1>
+    <form id="sbForm" class="row">
+      <input name="url" class="grow" placeholder="https://stockbit.com/post/37906257" required>
+      <button type="submit">Ambil</button>
+    </form>
+    <div class="status" id="sbStatus"></div>
+    <div id="sbHasil"></div>
+  </section>
+
+  <!-- Rumor -->
+  <section id="rumor" class="panel">
+    <h1>Penelusuran rumor</h1>
+    <form id="rmForm" class="form">
+      <label>Kode <input name="kode" value="DGIK" required></label>
+      <label>Nama emiten <input name="nama" value="Nusa Konstruksi"></label>
+      <label>Kata kunci <input name="kata" value="Tokyu"></label>
+      <label>Perkiraan tanggal <input name="tanggal" type="date" value="2026-11-04"></label>
+      <label class="wide">Tautan artikel tambahan (satu per baris)<textarea name="urls" rows="2"></textarea></label>
+      <button type="submit">Telusuri</button>
+    </form>
+    <div class="status" id="rmStatus"></div>
+    <div id="rmHasil"></div>
+  </section>
+
+  <!-- BBM -->
+  <section id="bbm" class="panel">
+    <h1>Dampak kenaikan BBM per kelompok saham</h1>
+    <div class="row">
+      <select id="bbmJendela">
+        <option value="car_m10_10">CAR [−10, +10]</option>
+        <option value="car_m1_1">CAR [−1, +1]</option>
+        <option value="car_0_5">CAR [0, +5]</option>
+        <option value="car_m10_m1">CAR [−10, −1]</option>
+      </select>
+      <button id="bbmMuat">Muat</button>
+      <button id="bbmUnduh" class="ghost">Unduh data</button>
+    </div>
+    <div class="status" id="bbmStatus"></div>
+    <div id="bbmChart" class="chart"></div>
+    <div id="bbmTable" class="tablewrap"></div>
+    <h2 id="bbmIntraTitle"></h2>
+    <div id="bbmIntra" class="tablewrap"></div>
+  </section>
+
+  <!-- Isu -->
+  <section id="isu" class="panel">
+    <h1>Isu publik &amp; berita</h1>
+    <input id="isuCari" class="grow" placeholder="Cari kode, judul, kategori…">
+    <div id="isuTable" class="tablewrap"></div>
+    <h2>Berita tambahan</h2>
+    <div id="beritaTable" class="tablewrap"></div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
