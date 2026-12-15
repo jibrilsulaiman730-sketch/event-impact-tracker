@@ -4,6 +4,7 @@ Jalankan: streamlit run app.py
 """
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import pandas as pd
@@ -11,7 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-from eit import data
+from eit import data, stockbit
 from eit.event_study import Config, aggregate_by, results_table, run_study
 
 ROOT = Path(__file__).parent
@@ -22,6 +23,12 @@ st.title("Event Impact Tracker Saham IDX")
 st.caption("Alat analisis, bukan rekomendasi beli/jual. Hasil event study menunjukkan asosiasi statistik "
            "pada jendela waktu tertentu, bukan bukti sebab-akibat.")
 
+
+@st.cache_data(show_spinner="Mengambil postingan Stockbit…", ttl=3600)
+def ambil_stockbit(url: str) -> dict:
+    return stockbit.fetch_post(url)
+
+
 with st.sidebar:
     st.header("Data")
     ticker = st.text_input("Kode emiten", "ADHI").strip().upper()
@@ -31,6 +38,31 @@ with st.sidebar:
         f_mkt = st.file_uploader("Harga IHSG (date, close)", type="csv")
     f_ev = st.file_uploader("Peristiwa (id, tanggal, jam, judul, kategori, sumber_jenis, sentimen, url)", type="csv")
     default_ev = ROOT / "data" / f"events_{ticker}.csv"
+    sb_posts = st.session_state.setdefault("sb_posts", {})
+    with st.expander("Ambil dari Stockbit", expanded=bool(sb_posts)):
+        sb_url = st.text_input("Tautan postingan", placeholder="https://stockbit.com/post/37906257")
+        sb_kat = st.text_input("Kategori peristiwa", "stockbit")
+        if st.button("Ambil postingan") and sb_url:
+            try:
+                post = ambil_stockbit(sb_url)
+                sb_posts[post["postid"]] = (post, sb_kat)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Gagal mengambil postingan: {e}")
+        for pid, (post, kat) in list(sb_posts.items()):
+            st.markdown(f"**{post['judul']}**  \n{post['nama']} · {post['tanggal']} {post['jam']} WIB · "
+                        f"kode: {', '.join(post['kode']) or '—'} · sentimen {post['sentimen']}")
+            if post["kode"] and ticker not in post["kode"]:
+                st.caption(f"⚠ Postingan ini tidak menyebut {ticker}.")
+            if post["klaim_samar"]:
+                st.caption("⚠ Klaim samar: " + ", ".join(post["klaim_samar"]))
+            with st.popover("Isi postingan"):
+                st.text(post["isi"])
+            if st.button("Hapus", key=f"sb_del_{pid}"):
+                sb_posts.pop(pid)
+                st.rerun()
+        if sb_posts and st.button(f"Simpan ke data/events_{ticker}.csv"):
+            rows = pd.concat([stockbit.to_event_row(p, k) for p, k in sb_posts.values()], ignore_index=True)
+            st.success(f"{stockbit.append_csv(rows, default_ev)} peristiwa baru disimpan.")
     st.header("Metode")
     est = st.slider("Periode estimasi (hari bursa relatif)", -250, -11, (-130, -11))
     win = st.slider("Jendela peristiwa", -20, 20, (-10, 10))
@@ -43,10 +75,13 @@ def ambil_yf(sym: str, start: str) -> pd.DataFrame:
 
 
 ev_src = f_ev if f_ev is not None else (default_ev if default_ev.exists() else None)
-if ev_src is None:
-    st.info(f"Unggah CSV peristiwa, atau simpan sebagai data/events_{ticker}.csv.")
+parts = [pd.read_csv(ev_src, dtype=str).fillna("")] if ev_src is not None else []
+parts += [stockbit.to_event_row(p, k) for p, k in st.session_state["sb_posts"].values()]
+if not parts:
+    st.info(f"Unggah CSV peristiwa, simpan sebagai data/events_{ticker}.csv, atau ambil postingan Stockbit.")
     st.stop()
-events = data.load_events(ev_src)
+gab = pd.concat(parts, ignore_index=True).drop_duplicates("id", keep="first")
+events = data.load_events(io.StringIO(gab.to_csv(index=False)))
 start = (events["tanggal"].min() - pd.Timedelta(days=400)).date().isoformat()
 
 try:
