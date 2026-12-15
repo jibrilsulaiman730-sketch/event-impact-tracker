@@ -18,6 +18,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `eit/screener.py` | Screener abnormal return seluruh saham; event study isu ke emiten sumber dan terdampak |
 | `eit/stockbit.py` | Ambil postingan Stockbit dari tautan; jadikan baris berita atau peristiwa |
 | `analisis/bbm_kenaikan.py` | Event study kenaikan BBM 2013/2014/2022 per kelompok saham + reaksi intraday ([laporan](laporan/bbm_pertalite_2027.md)) |
+| `eit/penelusuran.py` | Penelusuran rumor: siapa yang pertama memberitakan, narasumber atau saling kutip, bantahan, kepemilikan, volume, siapa yang diuntungkan |
 | `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
 | `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
 | `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
@@ -28,13 +29,44 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                       # 18 uji
+python -m pytest -q                       # 24 uji
 python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
 python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
     --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
 streamlit run app.py
 python run_all.py --refresh   # seluruh saham IHSG: screener + uji efek berganda isu
 ```
+
+### Penelusuran rumor
+
+```bash
+python -m eit.penelusuran --kode DGIK --nama "Nusa Konstruksi" --kata Tokyu --tanggal 2026-11-04 \
+    --keterbukaan data/keterbukaan_DGIK.csv --out laporan/rumor_DGIK.md
+```
+
+Laporan berisi enam bagian:
+
+1. **Siapa yang pertama memberitakan** (Google News), dan apakah pemberitaannya *serentak* (biasanya dari
+   keterbukaan informasi atau rilis) atau *berantai* (menyebar dari satu media).
+2. **Narasumber atau saling kutip**: tiap artikel yang terbaca digolongkan *narasumber bernama*,
+   *dokumen resmi*, *sumber anonim*, atau *hanya mengutip media lain*.
+3. **Bantahan**: "tidak ada informasi material", "belum ada kesepakatan", atau "masih dalam tahap" dibaca
+   sebagai *bantahan lunak*, jadi isu tetap **terbuka**, bukan selesai.
+4. **Perubahan kepemilikan**: dari judul berita dan dari CSV keterbukaan yang diisi manual.
+5. **Volume dan harga** di sekitar berita pertama: lonjakan *sebelum* berita adalah tanda kebocoran.
+6. **Siapa yang diuntungkan** bila rumor menyebar, termasuk perbandingan harga transaksi dengan harga pasar.
+
+Akses sumber:
+
+| Akses | Sumber |
+|---|---|
+| Teks dianalisis | EmitenNews, IQPlus, Kontan, Kontan Insight, Bloomberg Technoz |
+| Hanya judul dan waktu (Google News) | Bisnis.com, Stockwatch, Bloomberg, Reuters, DealStreetAsia, Pefindo, Fitch, media lain |
+| Isi manual (`data/keterbukaan_<KODE>.csv`, lihat `data/keterbukaan_TEMPLAT.csv`) | Keterbukaan informasi BEI, UMA, SIPP pengadilan niaga |
+
+BEI, Bisnis.com, dan Stockwatch memblokir akses otomatis (Cloudflare), sedangkan Bloomberg, Reuters,
+DealStreetAsia, dan Kontan Insight sebagian berbayar. Jam terbit dari Google News kadang hanya tanggal;
+laporan menandai bila urutan jam tidak bisa dipastikan.
 
 ### Ambil postingan Stockbit
 
