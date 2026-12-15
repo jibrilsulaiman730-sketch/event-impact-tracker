@@ -13,6 +13,8 @@
 
 ## Metode
 
+Dapat dijalankan ulang: `python analisis/bbm_kenaikan.py --tanggal 2026-12-15 --jam 12:05`. Hasil CSV ditulis ke `output/bbm/`.
+
 - Event study market model terhadap IHSG (mesin `eit/event_study.py`): estimasi t−130 s.d. t−11, CAR dan uji-t.
 - Agar korelasi antar-saham pada tanggal yang sama tidak membesarkan t, tiap kelompok dihitung sebagai **portofolio bobot sama**. Uji per saham yang digabung tanpa koreksi ini memberi t yang jauh lebih besar dan menyesatkan.
 - Peristiwa pembanding (t=0 = hari bursa pertama setelah pengumuman):

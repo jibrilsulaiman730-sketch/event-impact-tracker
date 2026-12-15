@@ -17,6 +17,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `eit/universe.py` | Daftar saham BEI (screener Yahoo) dan unduhan harga massal |
 | `eit/screener.py` | Screener abnormal return seluruh saham; event study isu ke emiten sumber dan terdampak |
 | `eit/stockbit.py` | Ambil postingan Stockbit dari tautan; jadikan baris berita atau peristiwa |
+| `analisis/bbm_kenaikan.py` | Event study kenaikan BBM 2013/2014/2022 per kelompok saham + reaksi intraday ([laporan](laporan/bbm_pertalite_2027.md)) |
 | `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
 | `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
 | `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
