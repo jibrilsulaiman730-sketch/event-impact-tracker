@@ -16,6 +16,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `eit/export.py` | Spreadsheet validasi (rumus Excel), JSON untuk dashboard |
 | `eit/universe.py` | Daftar saham BEI (screener Yahoo) dan unduhan harga massal |
 | `eit/screener.py` | Screener abnormal return seluruh saham; event study isu ke emiten sumber dan terdampak |
+| `eit/stockbit.py` | Ambil postingan Stockbit dari tautan; jadikan baris berita atau peristiwa |
 | `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
 | `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
 | `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
@@ -26,13 +27,33 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                       # 10 uji
+python -m pytest -q                       # 18 uji
 python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
 python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
     --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
 streamlit run app.py
 python run_all.py --refresh   # seluruh saham IHSG: screener + uji efek berganda isu
 ```
+
+### Ambil postingan Stockbit
+
+```bash
+python -m eit.stockbit https://stockbit.com/post/37906257                 # tampilkan isi, kode, sentimen
+python -m eit.stockbit URL --append data/berita_positif.csv                # masuk ke filter berita
+python -m eit.stockbit URL --events data/events_ADHI.csv --kategori regulasi
+python -m eit.stockbit URL --kode PTBA,DEWA --append data/berita_positif.csv  # kode diisi manual
+```
+
+Di aplikasi Streamlit, buka **Ambil dari Stockbit** di sidebar, tempel tautan, lalu klik
+*Ambil postingan*: postingan langsung ikut dihitung sebagai peristiwa dan bisa disimpan ke
+`data/events_<KODE>.csv`.
+
+Hanya postingan publik yang bisa dibaca (tanpa login). Kode saham diambil dari cashtag (`$BBRI`) dan
+kode dalam kurung (`(BBRI)`) yang tercatat di `data/universe_idx.csv`; postingan makro tanpa kode
+disimpan dengan kode kosong, jadi isi `--kode` bila ingin mengaitkannya ke emiten. Jam postingan
+dianggap WIB. Sumber dicatat sebagai `media sosial`, sehingga filter berita memberi skor sumber
+sesuai, dan sumber asli yang disebut di postingan (mis. `[Sumber: Reuters]`) ditampilkan terpisah.
+Butuh akses jaringan ke `stockbit.com`.
 
 CSV harga: kolom `date`, `close` (atau `adj close`), `volume` (opsional).
 CSV peristiwa: `id, tanggal, jam, judul, kategori, sumber_jenis, sentimen, url`
