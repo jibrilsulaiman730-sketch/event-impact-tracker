@@ -1,0 +1,282 @@
+"""Dashboard web Event Impact Tracker (FastAPI).
+
+Jalankan dari akar repo:
+    uvicorn web.server:app --reload
+lalu buka http://127.0.0.1:8000
+
+API memanggil modul yang sudah ada (eit.*, analisis/bbm_kenaikan.py) tanpa mengubahnya.
+"""
+from __future__ import annotations
+
+import importlib.util
+import io
+import math
+from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from eit import data, penelusuran, stockbit
+from eit.event_study import Config, aggregate_by, results_table, run_study
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+STATIC = Path(__file__).resolve().parent / "static"
+
+app = FastAPI(title="Event Impact Tracker Saham IDX", version="1.0")
+
+
+# ---------- utilitas ----------
+def clean(x: Any) -> Any:
+    """Ubah objek pandas/numpy menjadi JSON: NaN -> None, tanggal -> ISO."""
+    if isinstance(x, pd.DataFrame):
+        return [clean(r) for r in x.to_dict(orient="records")]
+    if isinstance(x, pd.Series):
+        return clean(x.to_dict())
+    if isinstance(x, dict):
+        return {str(k): clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple, set)):
+        return [clean(v) for v in x]
+    if isinstance(x, (pd.Timestamp, datetime)):
+        return None if pd.isna(x) else x.isoformat()
+    if isinstance(x, date):
+        return x.isoformat()
+    if isinstance(x, np.generic):
+        x = x.item()
+    if isinstance(x, float) and (math.isnan(x) or math.isinf(x)):
+        return None
+    if x is pd.NaT:
+        return None
+    return x
+
+
+@lru_cache(maxsize=64)
+def harga_yf(symbol: str, start: str) -> pd.DataFrame:
+    return data.load_yfinance(symbol, start)
+
+
+def _fail(e: Exception, code: int = 502) -> HTTPException:
+    return HTTPException(status_code=code, detail=f"{type(e).__name__}: {e}")
+
+
+# ---------- ringkasan dan data ----------
+@app.get("/api/ringkasan")
+def ringkasan() -> dict:
+    ev_files = sorted(p.stem.split("_", 1)[1] for p in DATA.glob("events_*.csv"))
+    isu = pd.read_csv(DATA / "isu_publik.csv", dtype=str).fillna("") if (DATA / "isu_publik.csv").exists() else pd.DataFrame()
+    berita = (pd.concat([pd.read_csv(p, dtype=str).fillna("") for p in DATA.glob("berita*.csv")], ignore_index=True)
+              if list(DATA.glob("berita*.csv")) else pd.DataFrame())
+    uni = DATA / "universe_idx.csv"
+    return {
+        "emiten_dengan_peristiwa": ev_files,
+        "jumlah_saham_bei": int(len(pd.read_csv(uni))) if uni.exists() else 0,
+        "jumlah_isu": int(len(isu)),
+        "isu_terbuka": int((isu.get("status", pd.Series(dtype=str)) != "Selesai").sum()) if len(isu) else 0,
+        "jumlah_berita": int(len(berita)),
+        "laporan": sorted(p.name for p in (ROOT / "laporan").glob("*.md")),
+    }
+
+
+@app.get("/api/isu")
+def isu() -> dict:
+    p = DATA / "isu_publik.csv"
+    df = pd.read_csv(p, dtype=str).fillna("") if p.exists() else pd.DataFrame()
+    filt = ROOT / "output" / "filter_berita.csv"
+    return {"isu": clean(df), "filter_berita": clean(pd.read_csv(filt)) if filt.exists() else []}
+
+
+@app.get("/api/berita")
+def berita() -> list:
+    frames = [pd.read_csv(p, dtype=str).fillna("") for p in sorted(DATA.glob("berita*.csv"))]
+    return clean(pd.concat(frames, ignore_index=True)) if frames else []
+
+
+@app.get("/api/laporan/{nama}")
+def laporan(nama: str) -> dict:
+    p = (ROOT / "laporan" / nama).resolve()
+    if p.parent != (ROOT / "laporan").resolve() or p.suffix != ".md" or not p.exists():
+        raise HTTPException(404, "Laporan tidak ditemukan")
+    return {"nama": nama, "isi": p.read_text(encoding="utf-8")}
+
+
+# ---------- event study ----------
+class EventStudyReq(BaseModel):
+    ticker: str = "ADHI"
+    events_csv: str | None = Field(None, description="isi CSV peristiwa; kosong = data/events_<KODE>.csv")
+    stockbit_urls: list[str] = []
+    est: tuple[int, int] = (-130, -11)
+    window: tuple[int, int] = (-10, 10)
+    alpha: float = 0.05
+
+
+def _events_for(req: EventStudyReq) -> pd.DataFrame:
+    parts = []
+    if req.events_csv and req.events_csv.strip():
+        parts.append(pd.read_csv(io.StringIO(req.events_csv), dtype=str).fillna(""))
+    else:
+        f = DATA / f"events_{req.ticker}.csv"
+        if f.exists():
+            parts.append(pd.read_csv(f, dtype=str).fillna(""))
+    for u in req.stockbit_urls:
+        try:
+            parts.append(stockbit.to_event_row(stockbit.fetch_post(u)))
+        except Exception as e:  # noqa: BLE001
+            raise _fail(e, 400) from e
+    if not parts:
+        raise HTTPException(400, f"Tidak ada peristiwa: isi CSV, simpan data/events_{req.ticker}.csv, atau tambahkan tautan Stockbit")
+    gab = pd.concat(parts, ignore_index=True).drop_duplicates("id", keep="first")
+    return data.load_events(io.StringIO(gab.to_csv(index=False)))
+
+
+def event_study(req: EventStudyReq, stock: pd.DataFrame, market: pd.DataFrame) -> dict:
+    events = _events_for(req)
+    prices = data.merge_prices(stock, market)
+    cfg = Config(est_start=req.est[0], est_end=req.est[1], window=tuple(req.window), alpha=req.alpha)
+    results = run_study(prices, events, cfg)
+    tbl = results_table(results, events)
+    detail = {}
+    for r in results:
+        detail[r.id] = {
+            "status": r.status, "alpha": r.alpha, "beta": r.beta, "sigma": r.sigma, "n_est": r.n_est,
+            "bacaan": r.bacaan, "flags": r.flags,
+            "cars": [{"jendela": k[4:].replace("m", "-").replace("_", " s.d. "), **v} for k, v in r.cars.items()],
+            "path": clean(r.path[["rel_day", "date", "ar", "car"]]) if r.path is not None else [],
+        }
+    hist = prices.reset_index().rename(columns={prices.index.name or "index": "date"})
+    return clean({
+        "ticker": req.ticker,
+        "harga": hist[["date", "close", "volume"]],
+        "peristiwa": tbl,
+        "detail": detail,
+        "per_kategori": aggregate_by(results, events, "kategori", (-1, 1), cfg),
+    })
+
+
+@app.post("/api/event-study")
+def api_event_study(req: EventStudyReq) -> dict:
+    req.ticker = req.ticker.strip().upper()
+    events = _events_for(req)
+    start = (events["tanggal"].min() - pd.Timedelta(days=400)).date().isoformat()
+    try:
+        stock, market = harga_yf(req.ticker, start), harga_yf(data.BENCHMARK, start)
+    except Exception as e:  # noqa: BLE001
+        raise _fail(e) from e
+    return event_study(req, stock, market)
+
+
+# ---------- Stockbit ----------
+@app.get("/api/stockbit")
+def api_stockbit(url: str) -> dict:
+    try:
+        stockbit.post_id(url)
+    except ValueError as e:
+        raise _fail(e, 400) from e
+    try:
+        post = stockbit.fetch_post(url)
+    except Exception as e:  # noqa: BLE001
+        raise _fail(e) from e
+    return clean({**post, "baris_berita": stockbit.to_news_rows(post), "baris_peristiwa": stockbit.to_event_row(post)})
+
+
+# ---------- penelusuran rumor ----------
+class RumorReq(BaseModel):
+    kode: str
+    nama: str = ""
+    kata: str = ""
+    tanggal: str | None = None
+    urls: list[str] = []
+    dengan_harga: bool = True
+
+
+def hasil_rumor(h: penelusuran.Hasil) -> dict:
+    lini = dict(h.lini)
+    ph = lini.pop("per_hari", pd.DataFrame())
+    vol = dict(h.volume)
+    tabel = vol.pop("tabel", pd.DataFrame())
+    return clean({
+        "kode": h.kode, "query": h.query, "berita": h.berita.drop(columns=["tautan"], errors="ignore"),
+        "linimasa": lini,
+        "per_hari": ph.reset_index().rename(columns={"terbit": "tanggal"}) if len(ph) else [],
+        "artikel": [{"url": a.url, "judul": a.judul, "terbit": a.terbit, "penulis": a.penulis, "media": i[0], **an}
+                    for a, an, i in h.artikel],
+        "bantahan": h.bantahan,
+        "kepemilikan_judul": h.kepemilikan_judul,
+        "keterbukaan": h.keterbukaan if h.keterbukaan is not None else [],
+        "volume": {**vol, "tabel": tabel.reset_index().rename(columns={"index": "tanggal", "Date": "tanggal"})
+                   if len(tabel) else []},
+        "siapa_untung": h.untung,
+        "markdown": penelusuran.laporan_md(h),
+    })
+
+
+@app.post("/api/rumor")
+def api_rumor(req: RumorReq) -> dict:
+    kode = req.kode.strip().upper()
+    harga = None
+    if req.dengan_harga:
+        start = (pd.Timestamp(req.tanggal or pd.Timestamp.today()) - pd.Timedelta(days=400)).date().isoformat()
+        try:
+            s, m = harga_yf(kode, start), harga_yf(data.BENCHMARK, start)
+            harga = (s["close"], s["volume"], m["close"])
+        except Exception:  # noqa: BLE001 - laporan tetap jalan tanpa harga
+            harga = None
+    ket = DATA / f"keterbukaan_{kode}.csv"
+    try:
+        h = penelusuran.telusuri(kode, req.nama, req.kata, req.tanggal, req.urls,
+                                 str(ket) if ket.exists() else None, harga)
+    except Exception as e:  # noqa: BLE001
+        raise _fail(e) from e
+    return hasil_rumor(h)
+
+
+# ---------- dampak BBM ----------
+def _bbm_module():
+    spec = importlib.util.spec_from_file_location("bbm_kenaikan", ROOT / "analisis" / "bbm_kenaikan.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@app.get("/api/bbm")
+def api_bbm(unduh: bool = False) -> dict:
+    """Event study portofolio kenaikan BBM 2013/2014/2022. Memakai cache output/bbm; unduh=true untuk mengunduh bila belum ada."""
+    mod = _bbm_module()
+    cache = ROOT / "output" / "bbm"
+    if not (cache / "close.csv").exists() and not unduh:
+        raise HTTPException(409, "Data harga BBM belum diunduh. Klik 'Unduh data' (sekitar 1 menit).")
+    cache.mkdir(parents=True, exist_ok=True)
+    try:
+        close, vol, market = mod.unduh(cache)
+        porto = mod.per_portofolio(close, vol, market)
+    except Exception as e:  # noqa: BLE001
+        raise _fail(e) from e
+    intr = sorted(cache.glob("intraday_*.csv"))
+    return clean({
+        "kelompok": mod.KELOMPOK, "peristiwa": [{"id": a, "tanggal": b, "jam": c, "keterangan": d} for a, b, c, d in mod.PERISTIWA],
+        "portofolio": porto,
+        "intraday": {"tanggal": intr[-1].stem.split("_", 1)[1], "data": pd.read_csv(intr[-1])} if intr else None,
+    })
+
+
+# ---------- halaman ----------
+@app.get("/vendor/plotly.min.js", include_in_schema=False)
+def plotly_js() -> FileResponse:
+    """plotly.js dari paket Python plotly (sudah di requirements), jadi dashboard tidak butuh CDN."""
+    import plotly
+
+    return FileResponse(Path(plotly.__file__).parent / "package_data" / "plotly.min.js", media_type="text/javascript")
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC / "index.html")
