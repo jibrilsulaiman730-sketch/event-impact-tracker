@@ -1,0 +1,15 @@
+# Blueprint Render: https://render.com/docs/blueprint-spec
+# Render > New > Blueprint > pilih repo ini. Isi DASHBOARD_PASSWORD saat diminta.
+services:
+  - type: web
+    name: event-impact-tracker
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DASHBOARD_USER
+        value: admin
+      - key: DASHBOARD_PASSWORD
+        sync: false

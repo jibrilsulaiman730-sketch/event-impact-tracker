@@ -19,6 +19,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `eit/stockbit.py` | Ambil postingan Stockbit dari tautan; jadikan baris berita atau peristiwa |
 | `analisis/bbm_kenaikan.py` | Event study kenaikan BBM 2013/2014/2022 per kelompok saham + reaksi intraday ([laporan](laporan/bbm_pertalite_2027.md)) |
 | `eit/penelusuran.py` | Penelusuran rumor: siapa yang pertama memberitakan, narasumber atau saling kutip, bantahan, kepemilikan, volume, siapa yang diuntungkan |
+| `eit/whatsapp.py` | Impor pesan Saluran WhatsApp (salin-tempel): kode saham, sentimen, tanda rekomendasi/promosi, baris berita |
 | `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
 | `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
 | `web/` | Dashboard web (FastAPI + HTML/JS): event study, Stockbit, penelusuran rumor, dampak BBM, isu & berita |
@@ -30,7 +31,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                       # 30 uji
+python -m pytest -q                       # 38 uji
 python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
 python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
     --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
@@ -58,6 +59,56 @@ Tab yang tersedia:
 
 Dokumentasi API otomatis ada di http://127.0.0.1:8000/docs. Grafik memakai plotly.js dari paket Python
 `plotly`, jadi tidak butuh CDN. Harga dari Yahoo Finance dan pencarian berita butuh internet.
+
+### Deploy dashboard ke cloud
+
+Repo ini menyertakan berkas-berkas berikut:
+
+| Berkas | Fungsi |
+|---|---|
+| `Dockerfile` | Image dashboard (Python 3.12, pengguna non-root, health check `/healthz`, port dari `$PORT`) |
+| `requirements-web.txt` | Dependensi minimum untuk image |
+| `render.yaml` | Blueprint Render |
+| `.github/workflows/ci.yml` | Uji dan build image di setiap PR; push image ke `ghcr.io/<pemilik>/event-impact-tracker` saat ada push ke `main` |
+
+**Wajib untuk deploy publik:** set `DASHBOARD_PASSWORD` (dan opsional `DASHBOARD_USER`, bawaan `admin`).
+Tanpa password, siapa pun yang tahu URL bisa memakai dashboard dan memicu pengambilan data dari Yahoo,
+Google News, dan Stockbit atas nama server Anda.
+
+Pilih salah satu layanan:
+
+- **Render** (paling mudah)
+  1. Render, lalu *New*, lalu *Blueprint*, lalu pilih repo ini. `render.yaml` dibaca otomatis.
+  2. Isi `DASHBOARD_PASSWORD` saat diminta, lalu *Apply*.
+  3. Setiap push ke `main` di-deploy ulang otomatis.
+  4. Paket gratis tidur saat tidak dipakai; permintaan pertama sesudahnya lambat.
+- **Railway:** *New Project*, lalu *Deploy from GitHub repo*. Dockerfile terdeteksi otomatis. Tambahkan variabel
+  `DASHBOARD_PASSWORD`, lalu *Settings*, lalu *Networking*, lalu *Generate Domain*.
+- **Fly.io**
+  ```bash
+  fly launch --no-deploy          # pakai Dockerfile; pilih region sin (Singapura)
+  fly secrets set DASHBOARD_PASSWORD=...
+  fly deploy
+  ```
+- **Google Cloud Run**
+  ```bash
+  gcloud run deploy event-impact-tracker --source . --region asia-southeast2 \
+      --allow-unauthenticated --set-env-vars DASHBOARD_PASSWORD=...
+  ```
+  Untuk password, lebih aman memakai Secret Manager: `--set-secrets DASHBOARD_PASSWORD=nama-secret:latest`.
+- **Server sendiri / VPS**
+  ```bash
+  docker build -t eit-dashboard .
+  docker run -d -p 80:8000 -e DASHBOARD_PASSWORD=... --restart unless-stopped eit-dashboard
+  ```
+  Bisa juga memakai image dari GHCR setelah CI berjalan: `docker run ... ghcr.io/<pemilik>/event-impact-tracker:latest`.
+  Image GHCR bersifat privat secara bawaan; ubah visibilitasnya di halaman *Packages* GitHub bila perlu.
+
+Catatan:
+
+- Folder `output/` (cache harga BBM dan screener) tidak ikut image dan hilang setiap kali kontainer diganti.
+  Pada pemakaian pertama di tab *Dampak BBM*, klik *Unduh data*.
+- Data `data/` dan `laporan/` ikut di-image saat build. Perubahan data perlu di-push agar ter-deploy ulang.
 
 ### Penelusuran rumor
 
@@ -89,6 +140,36 @@ Akses sumber:
 BEI, Bisnis.com, dan Stockwatch memblokir akses otomatis (Cloudflare), sedangkan Bloomberg, Reuters,
 DealStreetAsia, dan Kontan Insight sebagian berbayar. Jam terbit dari Google News kadang hanya tanggal;
 laporan menandai bila urutan jam tidak bisa dipastikan.
+
+### Impor pesan Saluran WhatsApp
+
+WhatsApp tidak menyediakan API untuk membaca Saluran. Library tidak resmi yang login memakai nomor HP
+melanggar Ketentuan WhatsApp dan berisiko membuat nomor diblokir. Karena itu pesan disalin dari aplikasi
+(tekan lama, lalu *Salin*; bisa beberapa pesan sekaligus), lalu ditempel di tab **WhatsApp** pada dashboard
+atau lewat CLI:
+
+```bash
+python -m eit.whatsapp --saluran stockbit --file pesan.txt --append data/berita_whatsapp.csv
+```
+
+Saluran yang terdaftar (`SALURAN` di `eit/whatsapp.py`):
+
+| Kunci | Saluran | Jenis |
+|---|---|---|
+| `bri-danareksa` | BRI Danareksa Sekuritas | sekuritas |
+| `stockbit` | Stockbit | platform |
+| `sindonews` | SINDOnews | media |
+| `saham-impian` | Saham Impian | komunitas, belum terverifikasi |
+
+Setiap pesan diurai menjadi kode saham, sentimen, dan sumber asli. Pesan juga ditandai bila berisi
+**rekomendasi/ajakan transaksi**, **bahasa promosi**, **klaim samar**, atau **rekomendasi dari akun tak
+terverifikasi**.
+
+Kode saham dikenali dari `$KODE`, `#KODE`, `(KODE)`, "saham KODE", dan kode kapital polos. Kata umum
+yang juga kode saham (CUAN, BELI, BEST, dan lainnya) hanya dikenali dalam bentuk bertanda.
+
+`data/berita_whatsapp.csv` ikut dinilai filter berita di `run_all.py`, dengan sumber dicatat sebagai
+`media sosial`.
 
 ### Ambil postingan Stockbit
 

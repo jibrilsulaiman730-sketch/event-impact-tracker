@@ -186,6 +186,44 @@ $("#sbForm").addEventListener("submit", (e) => {
   });
 });
 
+// ---------- WhatsApp ----------
+let WA_SAL = [];
+async function loadWa() {
+  WA_SAL = await api("/api/whatsapp/saluran");
+  $("#waSaluran").innerHTML = WA_SAL.map((x) => `<option value="${esc(x.kunci)}">${esc(x.nama)} (${esc(x.jenis)})</option>`).join("");
+  waInfo();
+}
+function waInfo() {
+  const s = WA_SAL.find((x) => x.kunci === $("#waSaluran").value);
+  if (s) $("#waInfo").innerHTML = `<b>${esc(s.nama)}</b> · ${link(s.url, "buka saluran")}<div class="muted">${esc(s.catatan)}</div>`;
+}
+$("#waSaluran").addEventListener("change", waInfo);
+function waBody() {
+  const f = $("#waForm");
+  return JSON.stringify({ saluran: f.saluran.value, teks: f.teks.value, waktu: f.waktu.value || null });
+}
+$("#waForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  busy($("button[type=submit]", e.target), async () => {
+    try {
+      const r = await api("/api/whatsapp/urai", { method: "POST", body: waBody() });
+      status("#waStatus", `${r.pesan.length} pesan · ${r.berita.length} baris berita`);
+      $("#waHasil").innerHTML = table(r.pesan, [
+        { k: "tanggal", t: "Tanggal" }, { k: "jam", t: "Jam" }, { k: "kode", t: "Kode", f: (v) => `<b>${esc(v.replaceAll(";", ", ")) || "—"}</b>` },
+        { k: "sentimen", t: "Sentimen", f: (v) => `<span class="badge ${v === "negatif" ? "neg" : v === "positif" ? "pos" : ""}">${esc(v)}</span>` },
+        { k: "tanda", t: "Tanda", f: (v) => (v ? v.split("; ").map((x) => `<span class="badge FLAG">${esc(x)}</span>`).join(" ") : '<span class="badge AMAN">tidak ada</span>') },
+        { k: "rekomendasi", t: "Kata rekomendasi" }, { k: "sumber_asli", t: "Sumber asli" },
+        { k: "judul", t: "Pesan", f: (v, r) => `<details><summary>${esc(v)}</summary><pre class="post">${esc(r.teks)}</pre></details>` }]);
+    } catch (err) { status("#waStatus", err.message, true); }
+  });
+});
+$("#waSimpan").addEventListener("click", (e) => busy(e.target, async () => {
+  try {
+    const r = await api("/api/whatsapp/simpan", { method: "POST", body: waBody() });
+    status("#waStatus", `${r.ditambahkan} baris baru disimpan ke ${r.berkas} (ikut dinilai filter berita di run_all.py)`);
+  } catch (err) { status("#waStatus", err.message, true); }
+}));
+
 // ---------- penelusuran rumor ----------
 $("#rmForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -299,3 +337,4 @@ function renderIsu() {
 $("#isuCari").addEventListener("input", renderIsu);
 
 loadRingkasan();
+loadWa();

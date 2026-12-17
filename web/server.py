@@ -8,9 +8,12 @@ API memanggil modul yang sudah ada (eit.*, analisis/bbm_kenaikan.py) tanpa mengu
 """
 from __future__ import annotations
 
+import base64
 import importlib.util
 import io
 import math
+import os
+import secrets
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -18,12 +21,12 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from eit import data, penelusuran, stockbit
+from eit import data, penelusuran, stockbit, whatsapp
 from eit.event_study import Config, aggregate_by, results_table, run_study
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +34,33 @@ DATA = ROOT / "data"
 STATIC = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="Event Impact Tracker Saham IDX", version="1.0")
+
+# Password opsional untuk deploy publik: set DASHBOARD_PASSWORD (dan DASHBOARD_USER, bawaan "admin").
+# Tanpa variabel itu dashboard terbuka, seperti saat dijalankan lokal.
+AUTH_USER = os.environ.get("DASHBOARD_USER", "admin")
+AUTH_PASS = os.environ.get("DASHBOARD_PASSWORD", "")
+PUBLIC_PATHS = {"/healthz"}
+
+
+@app.middleware("http")
+async def basic_auth(request: Request, call_next):
+    if not AUTH_PASS or request.url.path in PUBLIC_PATHS:
+        return await call_next(request)
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("basic "):
+        try:
+            user, _, pw = base64.b64decode(header[6:]).decode("utf-8").partition(":")
+        except (ValueError, UnicodeDecodeError):
+            user, pw = "", ""
+        if secrets.compare_digest(user, AUTH_USER) and secrets.compare_digest(pw, AUTH_PASS):
+            return await call_next(request)
+    return Response("Butuh login", status_code=401, headers={"WWW-Authenticate": 'Basic realm="Event Impact Tracker"'})
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz() -> JSONResponse:
+    """Untuk health check layanan cloud (tidak butuh login)."""
+    return JSONResponse({"status": "ok"})
 
 
 # ---------- utilitas ----------
@@ -263,6 +293,40 @@ def api_bbm(unduh: bool = False) -> dict:
         "portofolio": porto,
         "intraday": {"tanggal": intr[-1].stem.split("_", 1)[1], "data": pd.read_csv(intr[-1])} if intr else None,
     })
+
+
+# ---------- WhatsApp (salin-tempel) ----------
+class WaReq(BaseModel):
+    saluran: str
+    teks: str
+    waktu: str | None = Field(None, description="waktu bila tempelan tanpa cap waktu, mis. 2026-12-17T09:15")
+
+
+WA_CSV = DATA / "berita_whatsapp.csv"
+
+
+@app.get("/api/whatsapp/saluran")
+def wa_saluran() -> list:
+    return [{"kunci": k, "nama": n, "url": u, "jenis": j, "catatan": c} for k, (n, u, j, c) in whatsapp.SALURAN.items()]
+
+
+def _wa(req: WaReq) -> pd.DataFrame:
+    if not req.teks.strip():
+        raise HTTPException(400, "Tempel teks pesan terlebih dahulu")
+    return whatsapp.urai(req.teks, req.saluran, pd.Timestamp(req.waktu) if req.waktu else None)
+
+
+@app.post("/api/whatsapp/urai")
+def wa_urai(req: WaReq) -> dict:
+    df = _wa(req)
+    return clean({"pesan": df, "berita": whatsapp.ke_berita(df)})
+
+
+@app.post("/api/whatsapp/simpan")
+def wa_simpan(req: WaReq) -> dict:
+    df = _wa(req)
+    n = stockbit.append_csv(whatsapp.ke_berita(df), WA_CSV)
+    return {"ditambahkan": n, "berkas": f"data/{WA_CSV.name}"}
 
 
 # ---------- halaman ----------

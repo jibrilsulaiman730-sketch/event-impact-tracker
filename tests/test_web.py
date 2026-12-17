@@ -77,3 +77,23 @@ def test_rumor(monkeypatch):
     b = r.json()
     assert b["linimasa"]["pertama"]["media"] == "Kontan"
     assert b["volume"]["status"] == "ok" and b["siapa_untung"] and b["markdown"].startswith("# Penelusuran")
+
+
+def test_healthz_and_optional_password(monkeypatch):
+    assert client.get("/healthz").json() == {"status": "ok"}
+    monkeypatch.setattr(server, "AUTH_PASS", "rahasia")
+    assert client.get("/api/ringkasan").status_code == 401
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/api/ringkasan", auth=("admin", "salah")).status_code == 401
+    assert client.get("/api/ringkasan", auth=("admin", "rahasia")).status_code == 200
+
+
+def test_whatsapp_api(monkeypatch, tmp_path):
+    assert len(client.get("/api/whatsapp/saluran").json()) == 4
+    body = {"saluran": "stockbit", "teks": "[17/12/26 09.15] Stockbit: $BBRI bagikan dividen"}
+    r = client.post("/api/whatsapp/urai", json=body).json()
+    assert r["pesan"][0]["kode"] == "BBRI" and r["berita"][0]["id"].endswith("-BBRI")
+    monkeypatch.setattr(server, "WA_CSV", tmp_path / "berita_whatsapp.csv")
+    assert client.post("/api/whatsapp/simpan", json=body).json()["ditambahkan"] == 1
+    assert client.post("/api/whatsapp/simpan", json=body).json()["ditambahkan"] == 0
+    assert client.post("/api/whatsapp/urai", json={"saluran": "stockbit", "teks": " "}).status_code == 400
