@@ -13,6 +13,7 @@
   <button class="tab active" data-tab="ringkasan">Ringkasan</button>
   <button class="tab" data-tab="event">Event study</button>
   <button class="tab" data-tab="stockbit">Stockbit</button>
+  <button class="tab" data-tab="whatsapp">WhatsApp</button>
   <button class="tab" data-tab="rumor">Penelusuran rumor</button>
   <button class="tab" data-tab="bbm">Dampak BBM</button>
   <button class="tab" data-tab="isu">Isu &amp; berita</button>
@@ -63,6 +64,22 @@
     </form>
     <div class="status" id="sbStatus"></div>
     <div id="sbHasil"></div>
+  </section>
+
+  <!-- WhatsApp -->
+  <section id="whatsapp" class="panel">
+    <h1>Impor pesan Saluran WhatsApp</h1>
+    <p class="muted">WhatsApp tidak menyediakan API untuk membaca Saluran. Salin pesan dari aplikasi (tekan lama, lalu
+      <i>Salin</i>; bisa beberapa pesan sekaligus) dan tempel di sini.</p>
+    <form id="waForm" class="form">
+      <label>Saluran <select name="saluran" id="waSaluran"></select></label>
+      <label>Waktu (bila tanpa cap waktu) <input name="waktu" type="datetime-local"></label>
+      <label class="wide">Teks pesan<textarea name="teks" rows="8" placeholder="[17/12/26 09.15] Stockbit: 📰 ...&#10;atau tempel satu pesan saja"></textarea></label>
+      <div class="row wide"><button type="submit">Uraikan</button><button type="button" class="ghost" id="waSimpan">Simpan ke data/berita_whatsapp.csv</button></div>
+    </form>
+    <div class="box" id="waInfo"></div>
+    <div class="status" id="waStatus"></div>
+    <div id="waHasil" class="tablewrap"></div>
   </section>
 
   <!-- Rumor -->

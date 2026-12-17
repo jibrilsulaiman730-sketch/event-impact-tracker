@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from eit import data, penelusuran, stockbit
+from eit import data, penelusuran, stockbit, whatsapp
 from eit.event_study import Config, aggregate_by, results_table, run_study
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -293,6 +293,40 @@ def api_bbm(unduh: bool = False) -> dict:
         "portofolio": porto,
         "intraday": {"tanggal": intr[-1].stem.split("_", 1)[1], "data": pd.read_csv(intr[-1])} if intr else None,
     })
+
+
+# ---------- WhatsApp (salin-tempel) ----------
+class WaReq(BaseModel):
+    saluran: str
+    teks: str
+    waktu: str | None = Field(None, description="waktu bila tempelan tanpa cap waktu, mis. 2026-12-17T09:15")
+
+
+WA_CSV = DATA / "berita_whatsapp.csv"
+
+
+@app.get("/api/whatsapp/saluran")
+def wa_saluran() -> list:
+    return [{"kunci": k, "nama": n, "url": u, "jenis": j, "catatan": c} for k, (n, u, j, c) in whatsapp.SALURAN.items()]
+
+
+def _wa(req: WaReq) -> pd.DataFrame:
+    if not req.teks.strip():
+        raise HTTPException(400, "Tempel teks pesan terlebih dahulu")
+    return whatsapp.urai(req.teks, req.saluran, pd.Timestamp(req.waktu) if req.waktu else None)
+
+
+@app.post("/api/whatsapp/urai")
+def wa_urai(req: WaReq) -> dict:
+    df = _wa(req)
+    return clean({"pesan": df, "berita": whatsapp.ke_berita(df)})
+
+
+@app.post("/api/whatsapp/simpan")
+def wa_simpan(req: WaReq) -> dict:
+    df = _wa(req)
+    n = stockbit.append_csv(whatsapp.ke_berita(df), WA_CSV)
+    return {"ditambahkan": n, "berkas": f"data/{WA_CSV.name}"}
 
 
 # ---------- halaman ----------

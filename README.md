@@ -19,6 +19,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `eit/stockbit.py` | Ambil postingan Stockbit dari tautan; jadikan baris berita atau peristiwa |
 | `analisis/bbm_kenaikan.py` | Event study kenaikan BBM 2013/2014/2022 per kelompok saham + reaksi intraday ([laporan](laporan/bbm_pertalite_2027.md)) |
 | `eit/penelusuran.py` | Penelusuran rumor: siapa yang pertama memberitakan, narasumber atau saling kutip, bantahan, kepemilikan, volume, siapa yang diuntungkan |
+| `eit/whatsapp.py` | Impor pesan Saluran WhatsApp (salin-tempel): kode saham, sentimen, tanda rekomendasi/promosi, baris berita |
 | `run_all.py` | Jalankan screener dan uji efek berganda, tulis CSV dan JSON dashboard |
 | `run.py` | CLI: hitung semua peristiwa dan tulis hasil ke `output/` |
 | `web/` | Dashboard web (FastAPI + HTML/JS): event study, Stockbit, penelusuran rumor, dampak BBM, isu & berita |
@@ -30,7 +31,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                       # 31 uji
+python -m pytest -q                       # 38 uji
 python run.py --ticker ADHI --events data/events_ADHI.csv            # harga dari Yahoo Finance
 python run.py --ticker ADHI --events data/events_ADHI.csv --source csv \
     --stock-csv data/prices_ADHI.csv --market-csv data/prices_IHSG.csv
@@ -139,6 +140,36 @@ Akses sumber:
 BEI, Bisnis.com, dan Stockwatch memblokir akses otomatis (Cloudflare), sedangkan Bloomberg, Reuters,
 DealStreetAsia, dan Kontan Insight sebagian berbayar. Jam terbit dari Google News kadang hanya tanggal;
 laporan menandai bila urutan jam tidak bisa dipastikan.
+
+### Impor pesan Saluran WhatsApp
+
+WhatsApp tidak menyediakan API untuk membaca Saluran. Library tidak resmi yang login memakai nomor HP
+melanggar Ketentuan WhatsApp dan berisiko membuat nomor diblokir. Karena itu pesan disalin dari aplikasi
+(tekan lama, lalu *Salin*; bisa beberapa pesan sekaligus), lalu ditempel di tab **WhatsApp** pada dashboard
+atau lewat CLI:
+
+```bash
+python -m eit.whatsapp --saluran stockbit --file pesan.txt --append data/berita_whatsapp.csv
+```
+
+Saluran yang terdaftar (`SALURAN` di `eit/whatsapp.py`):
+
+| Kunci | Saluran | Jenis |
+|---|---|---|
+| `bri-danareksa` | BRI Danareksa Sekuritas | sekuritas |
+| `stockbit` | Stockbit | platform |
+| `sindonews` | SINDOnews | media |
+| `saham-impian` | Saham Impian | komunitas, belum terverifikasi |
+
+Setiap pesan diurai menjadi kode saham, sentimen, dan sumber asli. Pesan juga ditandai bila berisi
+**rekomendasi/ajakan transaksi**, **bahasa promosi**, **klaim samar**, atau **rekomendasi dari akun tak
+terverifikasi**.
+
+Kode saham dikenali dari `$KODE`, `#KODE`, `(KODE)`, "saham KODE", dan kode kapital polos. Kata umum
+yang juga kode saham (CUAN, BELI, BEST, dan lainnya) hanya dikenali dalam bentuk bertanda.
+
+`data/berita_whatsapp.csv` ikut dinilai filter berita di `run_all.py`, dengan sumber dicatat sebagai
+`media sosial`.
 
 ### Ambil postingan Stockbit
 
