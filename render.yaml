@@ -13,3 +13,30 @@ services:
         value: admin
       - key: DASHBOARD_PASSWORD
         sync: false
+
+  # Smart Money Swing Tool (folder smart-money-web/)
+  - type: web
+    name: smart-money-web
+    runtime: docker
+    rootDir: smart-money-web
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DASHBOARD_USER
+        value: admin
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      # 1 = isi data contoh sintetis bila database kosong. Ubah ke 0 saat memakai data asli.
+      - key: SMW_DEMO
+        value: "1"
+    # Paket free TIDAK punya disk: database & jurnal hilang setiap restart/deploy.
+    # Untuk data permanen: ganti plan ke starter, hapus komentar di bawah, dan set SMW_DEMO=0.
+    # disk:
+    #   name: smw-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # (lalu tambahkan envVar SMW_DATA_DIR=/var/data)

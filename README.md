@@ -25,6 +25,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `web/` | Dashboard web (FastAPI + HTML/JS): event study, Stockbit, penelusuran rumor, dampak BBM, isu & berita |
 | `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
 | `data/events_ADHI.csv` | Contoh peristiwa ADHI 2026 dari pemberitaan (dengan tautan sumber) |
+| `smart-money-web/` | Smart Money Swing Tool: screener jejak dana asing + broker summary (Flask). Lihat [README-nya](smart-money-web/README.md) |
 | `tests/` | Uji otomatis, termasuk pencocokan dengan perhitungan manual |
 
 ## Memulai

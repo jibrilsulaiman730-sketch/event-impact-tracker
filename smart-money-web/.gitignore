@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+data/*.db
+data/pengaturan.json
+data/inbox/*
+!data/inbox/.gitkeep
