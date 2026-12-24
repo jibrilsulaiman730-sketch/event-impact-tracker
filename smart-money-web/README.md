@@ -25,6 +25,10 @@ Alur harian:
 
 macOS/Linux: `./jalankan_web.sh`.
 
+Kalau muncul *"No module named venv"* atau *"Python belum terpasang"*: perintah `python` di komputer Anda menunjuk
+ke Python lama (mis. bawaan MGLTools atau ArcGIS). `jalankan_web.bat` mencari Python 3.10+ lewat `py` launcher dan
+folder instalasi standar; bila tidak ketemu, pasang Python 3.12 dari python.org lalu jalankan lagi.
+
 ## Online (deploy ke internet)
 
 Aplikasi ini juga bisa dijalankan sebagai situs web sungguhan, misalnya di Render.
