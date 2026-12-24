@@ -14,6 +14,7 @@
   <button class="tab" data-tab="event">Event study</button>
   <button class="tab" data-tab="stockbit">Stockbit</button>
   <button class="tab" data-tab="whatsapp">WhatsApp</button>
+  <button class="tab" data-tab="smartmoney">Smart Money</button>
   <button class="tab" data-tab="rumor">Penelusuran rumor</button>
   <button class="tab" data-tab="bbm">Dampak BBM</button>
   <button class="tab" data-tab="isu">Isu &amp; berita</button>
@@ -80,6 +81,36 @@
     <div class="box" id="waInfo"></div>
     <div class="status" id="waStatus"></div>
     <div id="waHasil" class="tablewrap"></div>
+  </section>
+
+  <!-- Smart Money -->
+  <section id="smartmoney" class="panel">
+    <h1>Smart Money — akumulasi asing &amp; transaksi besar</h1>
+    <p class="muted">Unggah file <b>Ringkasan Saham</b> harian dari idx.co.id (Data Pasar → Ringkasan Perdagangan → Ringkasan Saham, format .xlsx).
+      Bisa beberapa hari sekaligus; tiap file ditambahkan ke riwayat. Penyaring multi-hari aktif setelah riwayat ≥ 5 hari bursa.</p>
+    <div class="row">
+      <input type="file" id="smFile" accept=".xlsx,.xls" multiple>
+      <button id="smUnggah">Unggah &amp; saring</button>
+      <select id="smTanggal" title="Hari yang disaring"></select>
+      <button id="smUnduh" class="ghost">Unduh kandidat (.xlsx)</button>
+    </div>
+    <div class="status" id="smStatus"></div>
+    <div id="smKpi" class="cards"></div>
+    <h2>Kandidat harian</h2>
+    <p class="muted" id="smKritH"></p>
+    <div id="smChart" class="chart"></div>
+    <div id="smHarian" class="tablewrap"></div>
+    <h2>Kandidat multi-hari (5 hari)</h2>
+    <p class="muted" id="smKritM"></p>
+    <div id="smMulti" class="tablewrap"></div>
+    <p class="muted">Catatan: file BEI hanya memuat beli/jual <i>asing</i>, bukan broker summary. Skor tinggi = jejak akumulasi,
+      bukan rekomendasi beli. Di paket free Render, riwayat hilang saat layanan restart.</p>
+
+    <h2 id="smwJudul">Smart Money Swing Tool (lengkap)</h2>
+    <p class="muted">Data yang sama dengan penyaring di atas: alarm skor 10, chart harga + net asing + broker, berita sektor,
+      rencana trading, jurnal, backtest, pengaturan ambang. Klik kode di tabel di atas untuk membuka chart-nya di sini.
+      <a href="/smart-money/" target="_blank" rel="noopener">Buka di halaman penuh ↗</a></p>
+    <iframe id="smwFrame" class="smw-frame" title="Smart Money Swing Tool" loading="lazy"></iframe>
   </section>
 
   <!-- Rumor -->

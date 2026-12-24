@@ -8,3 +8,6 @@ output/
 tests/
 *.md
 !laporan/*.md
+smart-money-web/data/
+smart-money-web/.venv
+smart-money-web/tests/

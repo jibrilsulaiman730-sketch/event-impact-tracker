@@ -25,6 +25,7 @@ dengan event study (market model terhadap IHSG, abnormal return, CAR, uji-t).
 | `web/` | Dashboard web (FastAPI + HTML/JS): event study, Stockbit, penelusuran rumor, dampak BBM, isu & berita |
 | `app.py` | Aplikasi Streamlit: grafik harga + penanda berita, panel event study |
 | `data/events_ADHI.csv` | Contoh peristiwa ADHI 2026 dari pemberitaan (dengan tautan sumber) |
+| `smart-money-web/` | Smart Money Swing Tool: screener jejak dana asing + broker summary (Flask). Lihat [README-nya](smart-money-web/README.md) |
 | `tests/` | Uji otomatis, termasuk pencocokan dengan perhitungan manual |
 
 ## Memulai
@@ -109,6 +110,34 @@ Catatan:
 - Folder `output/` (cache harga BBM dan screener) tidak ikut image dan hilang setiap kali kontainer diganti.
   Pada pemakaian pertama di tab *Dampak BBM*, klik *Unduh data*.
 - Data `data/` dan `laporan/` ikut di-image saat build. Perubahan data perlu di-push agar ter-deploy ulang.
+
+### Smart Money (akumulasi asing)
+
+Penyaring dari file **Ringkasan Saham** harian BEI (idx.co.id → Data Pasar → Ringkasan Perdagangan →
+Ringkasan Saham, .xlsx). Unggah lewat tab *Smart Money* di dashboard, atau:
+
+```bash
+python -m eit.smart_money Ringkasan_Saham-20261211.xlsx [file lain ...]
+```
+
+File yang diunggah lewat dashboard masuk ke database **Smart Money Swing Tool** (`smart-money-web/`), yang ikut
+dipasang di `/smart-money` dan disematkan di bawah tab *Smart Money*. Jadi penyaring cepat, alarm skor 10, chart,
+broker summary, jurnal, dan backtest memakai data yang sama. Klik kode saham di tabel untuk membuka chart-nya;
+chart menampilkan juga isu publik, berita, dan pesan WhatsApp dari `data/` untuk saham itu, dengan tautan ke
+*Event study* dan *Penelusuran rumor*. Lokasi database: `SMW_DATA_DIR` (bawaan `smart-money-web/data/`).
+
+Tautan langsung: `/?tab=smartmoney&kode=BBCA`, `/?tab=event&kode=ADHI`, `/?tab=rumor&kode=DGIK`.
+
+Lewat CLI, tiap file ditambahkan ke `data/riwayat_ringkasan_saham.csv` (tidak di-commit; hari yang sama diganti).
+
+- **Harian**: wajib asing net beli ≥ Rp1 M dan ≥ 10% volume, ditambah skor tutup kuat, harga belum lari,
+  nilai per transaksi besar, dan porsi nego.
+- **Multi-hari** (aktif setelah ≥ 5 hari riwayat): asing beli konsisten, harga tenang, volume naik,
+  transaksi membesar, rentang menyempit. Tampil bila skor ≥ 3.
+
+File BEI hanya memuat beli/jual asing, bukan broker summary; skor tinggi berarti jejak akumulasi,
+bukan rekomendasi. Di Render paket free, riwayat hilang saat layanan restart (pakai disk berbayar
+atau unggah ulang).
 
 ### Penelusuran rumor
 

@@ -88,7 +88,7 @@ async function loadRingkasan() {
       ["Berita tambahan", r.jumlah_berita], ["Emiten dengan peristiwa", r.emiten_dengan_peristiwa.join(", ") || "—"]];
     $("#kpi").innerHTML = kpi.map(([k, v]) => `<div class="card"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
     $("#laporanPilih").innerHTML = r.laporan.map((n) => `<option>${esc(n)}</option>`).join("");
-    if (r.emiten_dengan_peristiwa.length) $("#evForm").ticker.value = r.emiten_dengan_peristiwa[0];
+    if (r.emiten_dengan_peristiwa.length && !new URLSearchParams(location.search).get("kode")) $("#evForm").ticker.value = r.emiten_dengan_peristiwa[0];
   } catch (e) { $("#kpi").innerHTML = `<p class="status err">${esc(e.message)}</p>`; }
 }
 $("#laporanBuka").addEventListener("click", async () => {
@@ -338,3 +338,112 @@ $("#isuCari").addEventListener("input", renderIsu);
 
 loadRingkasan();
 loadWa();
+
+// ---------- Smart Money ----------
+const rp = (v) => {
+  if (v == null) return "—";
+  const a = Math.abs(v), s = v < 0 ? "−" : "";
+  if (a >= 1e12) return `${s}Rp${(a / 1e12).toFixed(2).replace(".", ",")} T`;
+  if (a >= 1e9) return `${s}Rp${(a / 1e9).toFixed(1).replace(".", ",")} M`;
+  if (a >= 1e6) return `${s}Rp${(a / 1e6).toFixed(0)} jt`;
+  return `${s}Rp${Math.round(a).toLocaleString("id-ID")}`;
+};
+const skorBadge = (v) => `<span class="badge ${v >= 4 ? "FLAG" : ""}">${esc(v)}</span>`;
+// Smart Money Swing Tool lengkap (/smart-money/) disematkan di bawah tab ini
+const kodeSmw = (v) => `<a class="kode" data-smw="${esc(v)}">${esc(v)}</a>`;
+function bukaSmw(hash) {
+  const f = $("#smwFrame");
+  const url = "/smart-money/" + (hash ? "#" + hash : "");
+  if (f.getAttribute("src") !== url) f.setAttribute("src", url);
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-smw]");
+  if (!a) return;
+  bukaSmw("chart/" + encodeURIComponent(a.dataset.smw));
+  $("#smwJudul").scrollIntoView({ behavior: "smooth" });
+});
+async function loadSmartMoney(tanggal) {
+  try {
+    const r = await api("/api/smart-money" + (tanggal ? `?tanggal=${encodeURIComponent(tanggal)}` : ""));
+    const tgl = r.tanggal ? r.tanggal.slice(0, 10) : "";
+    $("#smTanggal").innerHTML = r.hari.slice().reverse().map((d) => `<option ${d === tgl ? "selected" : ""}>${esc(d)}</option>`).join("");
+    if (!r.tanggal) {
+      $("#smKpi").innerHTML = ""; $("#smHarian").innerHTML = ""; $("#smMulti").innerHTML = ""; unplot("smChart");
+      status("#smStatus", "Belum ada riwayat. Unggah file Ringkasan Saham BEI untuk mulai.");
+      return;
+    }
+    const kpi = [["Hari disaring", tgl], ["Riwayat", `${r.n_hari} hari`], ["Kandidat harian", r.harian.length],
+      ["Kandidat multi-hari", r.multi ? r.multi.length : `aktif di ${r.min_hari_multi} hari`]];
+    $("#smKpi").innerHTML = kpi.map(([k, v]) => `<div class="card"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
+    const krit = (o) => Object.entries(o).map(([k, v]) => `<b>${esc(k)}</b>: ${esc(v)}`).join(" · ");
+    $("#smKritH").innerHTML = `Wajib asing_beli. Likuid: nilai ≥ ${rp(r.parameter.min_nilai)}, frekuensi ≥ ${r.parameter.min_frek}, harga ≥ ${r.parameter.min_harga}. ` + krit(r.kriteria_harian);
+    $("#smKritM").innerHTML = "Tampil bila skor ≥ 3. " + krit(r.kriteria_multi);
+    const top = r.harian.slice(0, 20);
+    if (top.length) {
+      plot("smChart", [{ type: "bar", x: top.map((x) => x.kode), y: top.map((x) => x.net_asing_rp),
+        marker: { color: top.map((x) => (x.skor >= 4 ? "#1f7a3a" : "#2557d6")) },
+        text: top.map((x) => `skor ${x.skor}`), hovertemplate: "%{x}: %{y:,.0f}<br>%{text}<extra></extra>" }],
+        { height: 300, margin: { l: 70, r: 10, t: 10, b: 40 }, yaxis: { title: "Net asing (Rp)" } });
+    } else unplot("smChart");
+    $("#smHarian").innerHTML = table(r.harian, [
+      { k: "kode", t: "Kode", f: kodeSmw }, { k: "nama", t: "Nama" }, { k: "close", t: "Tutup", cls: () => "num" },
+      { k: "chg_pct", t: "Chg %", f: (v) => num(v), cls: (v) => "num " + sign(v) },
+      { k: "net_asing_rp", t: "Net asing", f: rp, cls: (v) => "num " + sign(v) },
+      { k: "net_asing_pct", t: "% volume", f: (v) => pct(v, 1), cls: () => "num" },
+      { k: "posisi_close", t: "Posisi tutup", f: (v) => num(v), cls: () => "num" },
+      { k: "rp_per_trx", t: "Rp/transaksi", f: rp, cls: () => "num" },
+      { k: "nonreg_pct", t: "Nego %", f: (v) => num(v, 1), cls: () => "num" },
+      { k: "skor", t: "Skor", f: skorBadge }, { k: "kriteria", t: "Kriteria" },
+    ]);
+    $("#smMulti").innerHTML = r.multi ? table(r.multi, [
+      { k: "kode", t: "Kode", f: kodeSmw }, { k: "nama", t: "Nama" }, { k: "close", t: "Tutup", cls: () => "num" },
+      { k: "net5_rp", t: "Net asing 5h", f: rp, cls: (v) => "num " + sign(v) },
+      { k: "hari_beli5", t: "Hari beli", f: (v) => num(v, 0), cls: () => "num" },
+      { k: "harga5_pct", t: "Harga 5h %", f: (v) => num(v), cls: (v) => "num " + sign(v) },
+      { k: "vol_vs_avg", t: "Vol/rata²", f: (v) => num(v), cls: () => "num" },
+      { k: "trx_vs_avg", t: "Trx/median", f: (v) => num(v), cls: () => "num" },
+      { k: "range_vs_avg", t: "Range/rata²", f: (v) => num(v), cls: () => "num" },
+      { k: "skor", t: "Skor", f: skorBadge }, { k: "kriteria", t: "Kriteria" },
+    ]) : `<p class="muted" style="padding:10px 14px">Butuh ${r.min_hari_multi} hari riwayat (sekarang ${r.n_hari}).</p>`;
+    status("#smStatus", "");
+  } catch (e) { status("#smStatus", e.message, true); }
+}
+$("#smUnggah").addEventListener("click", (e) => busy(e.target, async () => {
+  const files = [...$("#smFile").files];
+  if (!files.length) return status("#smStatus", "Pilih file .xlsx dulu", true);
+  const hasil = [];
+  for (const f of files) {
+    status("#smStatus", `Mengunggah ${f.name}…`);
+    const r = await fetch(`/api/smart-money/unggah?nama=${encodeURIComponent(f.name)}`, {
+      method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) { status("#smStatus", b.detail || `HTTP ${r.status}`, true); return; }
+    hasil.push(`${b.tanggal.slice(0, 10)} (${b.saham} saham)`);
+  }
+  await loadSmartMoney();
+  $("#smwFrame").contentWindow?.location.reload();
+  status("#smStatus", `Ditambahkan: ${hasil.join(", ")}`);
+}));
+$("#smTanggal").addEventListener("change", (e) => loadSmartMoney(e.target.value));
+$("#smUnduh").addEventListener("click", () => {
+  const t = $("#smTanggal").value;
+  window.location = "/api/smart-money/unduh" + (t ? `?tanggal=${encodeURIComponent(t)}` : "");
+});
+document.querySelector('.tab[data-tab="smartmoney"]').addEventListener("click", () => {
+  if (!$("#smKpi").innerHTML) loadSmartMoney();
+  if (!$("#smwFrame").getAttribute("src")) bukaSmw("");
+});
+
+// ---------- tautan langsung: /?tab=event&kode=ADHI, /?tab=rumor&kode=DGIK, /?tab=smartmoney&kode=BBCA ----------
+(() => {
+  const q = new URLSearchParams(location.search);
+  const tab = q.get("tab"), kode = (q.get("kode") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!tab) return;
+  const btn = document.querySelector(`.tab[data-tab="${CSS.escape(tab)}"]`);
+  if (!btn) return;
+  if (kode && tab === "event") $("#evForm").ticker.value = kode;
+  if (kode && tab === "rumor") { const f = $("#rmForm"); f.kode.value = kode; f.nama.value = ""; f.kata.value = ""; }
+  btn.click();
+  if (kode && tab === "smartmoney") bukaSmw("chart/" + kode);
+  if (kode && tab === "event") setTimeout(() => $("#evForm").requestSubmit(), 300);
+})();

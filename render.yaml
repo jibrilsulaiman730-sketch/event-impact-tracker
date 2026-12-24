@@ -13,3 +13,14 @@ services:
         value: admin
       - key: DASHBOARD_PASSWORD
         sync: false
+      # Smart Money Swing Tool ikut di layanan ini, di /smart-money (tab "Smart Money").
+      # 1 = isi data contoh sintetis (kode fiktif berawalan Z) bila database Smart Money kosong.
+      - key: SMW_DEMO
+        value: "0"
+    # Paket free TIDAK punya disk: data Smart Money (file yang diunggah, jurnal, watchlist) hilang setiap
+    # restart/deploy. Untuk data permanen: ganti plan ke starter, aktifkan disk di bawah, dan tambahkan
+    # envVar SMW_DATA_DIR=/var/data
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1
