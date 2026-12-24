@@ -120,7 +120,15 @@ Ringkasan Saham, .xlsx). Unggah lewat tab *Smart Money* di dashboard, atau:
 python -m eit.smart_money Ringkasan_Saham-20261211.xlsx [file lain ...]
 ```
 
-Tiap file ditambahkan ke `data/riwayat_ringkasan_saham.csv` (tidak di-commit; hari yang sama diganti).
+File yang diunggah lewat dashboard masuk ke database **Smart Money Swing Tool** (`smart-money-web/`), yang ikut
+dipasang di `/smart-money` dan disematkan di bawah tab *Smart Money*. Jadi penyaring cepat, alarm skor 10, chart,
+broker summary, jurnal, dan backtest memakai data yang sama. Klik kode saham di tabel untuk membuka chart-nya;
+chart menampilkan juga isu publik, berita, dan pesan WhatsApp dari `data/` untuk saham itu, dengan tautan ke
+*Event study* dan *Penelusuran rumor*. Lokasi database: `SMW_DATA_DIR` (bawaan `smart-money-web/data/`).
+
+Tautan langsung: `/?tab=smartmoney&kode=BBCA`, `/?tab=event&kode=ADHI`, `/?tab=rumor&kode=DGIK`.
+
+Lewat CLI, tiap file ditambahkan ke `data/riwayat_ringkasan_saham.csv` (tidak di-commit; hari yang sama diganti).
 
 - **Harian**: wajib asing net beli ≥ Rp1 M dan ≥ 10% volume, ditambah skor tutup kuat, harga belum lari,
   nilai per transaksi besar, dan porsi nego.

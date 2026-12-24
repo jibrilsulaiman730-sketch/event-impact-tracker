@@ -97,3 +97,46 @@ def test_whatsapp_api(monkeypatch, tmp_path):
     assert client.post("/api/whatsapp/simpan", json=body).json()["ditambahkan"] == 1
     assert client.post("/api/whatsapp/simpan", json=body).json()["ditambahkan"] == 0
     assert client.post("/api/whatsapp/urai", json={"saluran": "stockbit", "teks": " "}).status_code == 400
+
+
+# ---------- Smart Money: penyaring cepat & Swing Tool lengkap memakai data yang sama ----------
+def _ringkasan_xlsx(tgl: str, n: int = 30) -> bytes:
+    import io
+
+    rng = np.random.default_rng(int(tgl.replace("-", "")) % 1000)
+    harga = rng.uniform(200, 5000, n).round()
+    vol = rng.uniform(5e6, 5e7, n).round(-2)
+    df = pd.DataFrame({
+        "No": range(1, n + 1), "Kode Saham": [f"ZT{i:02d}" for i in range(n)],
+        "Nama Perusahaan": [f"PT Uji {i} Tbk" for i in range(n)],
+        "Sebelumnya": harga, "Open Price": harga, "Tanggal Perdagangan Terakhir": pd.Timestamp(tgl).strftime("%d %b %Y"),
+        "Tertinggi": harga * 1.02, "Terendah": harga * 0.98, "Penutupan": harga * 1.01,
+        "Volume": vol, "Nilai": vol * harga, "Frekuensi": 1000, "Listed Shares": 1e10,
+        "Foreign Sell": vol * 0.1, "Foreign Buy": vol * 0.3,
+        "Non Regular Volume": 0, "Non Regular Value": 0, "Non Regular Frequency": 0,
+    })
+    buf = io.BytesIO()
+    df.to_excel(buf, index=False)
+    return buf.getvalue()
+
+
+def test_smart_money_terpasang_dan_satu_data():
+    if server.smw is None:
+        pytest.skip("smart-money-web tidak tersedia")
+    assert client.get("/smart-money", follow_redirects=False).status_code == 307
+    r = client.get("/smart-money/")
+    assert r.status_code == 200 and 'src="static/app.js"' in r.text
+    assert client.get("/smart-money/static/app.js").status_code == 200
+
+    r = client.post("/api/smart-money/unggah?nama=Ringkasan%20Saham-20261210.xlsx",
+                    content=_ringkasan_xlsx("2026-12-10"), headers={"Content-Type": "application/octet-stream"})
+    assert r.status_code == 200, r.text
+    assert r.json()["tanggal"] == "2026-12-10"
+
+    st = client.get("/smart-money/api/status").json()  # Swing Tool melihat file yang diunggah lewat tab dashboard
+    assert "2026-12-10" in st["tanggal"] and st["dashboard"] is True
+    h = client.get("/api/smart-money").json()
+    assert h["tanggal"].startswith("2026-12-10") and len(h["harian"]) > 0
+
+    s = client.get("/smart-money/api/saham/ZT00").json()
+    assert s["kode"] == "ZT00" and "berita_luar" in s

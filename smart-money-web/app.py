@@ -50,7 +50,7 @@ def _cek_login():
 @app.after_request
 def _header_aman(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")  # boleh disematkan di dashboard (asal sama)
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     return resp
 
@@ -112,6 +112,40 @@ def index():
     return send_from_directory(os.path.join(BASE, "static"), "index.html")
 
 
+# ---------------------------------------------------------------- berita dari dashboard
+# Bila dipasang di dalam dashboard Event Impact Tracker, SMW_BERITA_DIR menunjuk ke folder data/ dashboard.
+BERITA_DIR = os.environ.get("SMW_BERITA_DIR", "")
+_SUMBER_LUAR = [  # (berkas, label sumber, kolom label)
+    ("isu_publik.csv", "Isu publik", "tingkat"),
+    ("berita_positif.csv", "Berita", "sumber_jenis"),
+    ("berita_whatsapp.csv", "WhatsApp", "sumber_jenis"),
+]
+
+
+def berita_luar(kode, n=15):
+    if not BERITA_DIR:
+        return []
+    out = []
+    for nama, sumber, kol_label in _SUMBER_LUAR:
+        p = os.path.join(BERITA_DIR, nama)
+        if not os.path.exists(p):
+            continue
+        try:
+            b = pd.read_csv(p, dtype=str).fillna("")
+        except Exception:  # noqa: BLE001
+            continue
+        if "kode" not in b:
+            continue
+        cocok = b["kode"].str.upper().str.split(r"[,;\s]+").apply(lambda ks: kode in ks)
+        if "terdampak" in b:
+            cocok |= b["terdampak"].str.upper().str.contains(rf"\b{kode}\b", regex=True)
+        for r in b[cocok].to_dict("records"):
+            out.append({"tanggal": r.get("tanggal", ""), "judul": r.get("judul", ""), "url": r.get("url") or r.get("sumber", ""),
+                        "sentimen": r.get("sentimen", ""), "sumber": sumber, "label": r.get(kol_label, "")})
+    out.sort(key=lambda r: r["tanggal"], reverse=True)
+    return out[:n]
+
+
 # ---------------------------------------------------------------- data
 @app.get("/api/status")
 def api_status():
@@ -122,7 +156,7 @@ def api_status():
         "jumlah_hari": len(tgl), "dari": tgl[0] if tgl else None, "sampai": tgl[-1] if tgl else None,
         "tanggal": tgl[-60:],
         "bolong": ingest.cek_data_bolong(tgl, s.get("hari_libur", [])),
-        "broker_baris": int(nb["n"]), "broker_saham": int(nb["k"]),
+        "broker_baris": int(nb["n"]), "broker_saham": int(nb["k"]), "dashboard": bool(BERITA_DIR),
         "inbox": sorted(f for f in os.listdir(INBOX) if os.path.isfile(os.path.join(INBOX, f)))
         if os.path.isdir(INBOX) else [],
     })
@@ -265,6 +299,7 @@ def api_saham(kode):
         "markers": markers, "broker": br, "broker_dari": dari,
         "heatmap": {"harian": harian, "mingguan": mingguan},
         "berita": berita.to_dict("records"),
+        "dashboard": bool(BERITA_DIR), "berita_luar": berita_luar(kode),
     })
 
 

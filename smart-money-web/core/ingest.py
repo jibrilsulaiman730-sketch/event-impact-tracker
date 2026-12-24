@@ -44,6 +44,24 @@ KOLOM_BROKER = {
 }
 
 
+# file BEI memakai nama bulan Indonesia ("11 Des 2026", "05 Agt 2026")
+BULAN_ID = {"jan": "Jan", "feb": "Feb", "mar": "Mar", "apr": "Apr", "mei": "May", "jun": "Jun", "jul": "Jul",
+            "agu": "Aug", "agt": "Aug", "agus": "Aug", "sep": "Sep", "okt": "Oct", "nov": "Nov", "des": "Dec"}
+
+
+def _tanggal_kolom(seri):
+    def ubah(v):
+        if isinstance(v, (dt.date, pd.Timestamp)):
+            return v
+        teks = str(v).strip()
+        bagian = teks.split()
+        if len(bagian) == 3 and bagian[1].lower().rstrip(".") in BULAN_ID:
+            bagian[1] = BULAN_ID[bagian[1].lower().rstrip(".")]
+            return pd.to_datetime(" ".join(bagian), format="%d %b %Y", errors="coerce")
+        return pd.to_datetime(teks, errors="coerce", dayfirst=True)
+    return pd.to_datetime(seri.map(ubah), errors="coerce")
+
+
 def _norm(s):
     return re.sub(r"[^a-z0-9]", "", str(s).lower())
 
@@ -86,7 +104,7 @@ def parse_ringkasan(path_or_buf, nama_file):
 
     tgl = _tanggal_dari_nama(nama_file)
     if tgl is None and "_tgl" in df.columns:
-        t = pd.to_datetime(df["_tgl"], errors="coerce", dayfirst=True).dropna()
+        t = _tanggal_kolom(df["_tgl"]).dropna()
         if len(t):
             tgl = t.mode().iloc[0].date().isoformat()
     if tgl is None:

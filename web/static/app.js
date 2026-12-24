@@ -88,7 +88,7 @@ async function loadRingkasan() {
       ["Berita tambahan", r.jumlah_berita], ["Emiten dengan peristiwa", r.emiten_dengan_peristiwa.join(", ") || "—"]];
     $("#kpi").innerHTML = kpi.map(([k, v]) => `<div class="card"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("");
     $("#laporanPilih").innerHTML = r.laporan.map((n) => `<option>${esc(n)}</option>`).join("");
-    if (r.emiten_dengan_peristiwa.length) $("#evForm").ticker.value = r.emiten_dengan_peristiwa[0];
+    if (r.emiten_dengan_peristiwa.length && !new URLSearchParams(location.search).get("kode")) $("#evForm").ticker.value = r.emiten_dengan_peristiwa[0];
   } catch (e) { $("#kpi").innerHTML = `<p class="status err">${esc(e.message)}</p>`; }
 }
 $("#laporanBuka").addEventListener("click", async () => {
@@ -349,6 +349,19 @@ const rp = (v) => {
   return `${s}Rp${Math.round(a).toLocaleString("id-ID")}`;
 };
 const skorBadge = (v) => `<span class="badge ${v >= 4 ? "FLAG" : ""}">${esc(v)}</span>`;
+// Smart Money Swing Tool lengkap (/smart-money/) disematkan di bawah tab ini
+const kodeSmw = (v) => `<a class="kode" data-smw="${esc(v)}">${esc(v)}</a>`;
+function bukaSmw(hash) {
+  const f = $("#smwFrame");
+  const url = "/smart-money/" + (hash ? "#" + hash : "");
+  if (f.getAttribute("src") !== url) f.setAttribute("src", url);
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-smw]");
+  if (!a) return;
+  bukaSmw("chart/" + encodeURIComponent(a.dataset.smw));
+  $("#smwJudul").scrollIntoView({ behavior: "smooth" });
+});
 async function loadSmartMoney(tanggal) {
   try {
     const r = await api("/api/smart-money" + (tanggal ? `?tanggal=${encodeURIComponent(tanggal)}` : ""));
@@ -373,7 +386,7 @@ async function loadSmartMoney(tanggal) {
         { height: 300, margin: { l: 70, r: 10, t: 10, b: 40 }, yaxis: { title: "Net asing (Rp)" } });
     } else unplot("smChart");
     $("#smHarian").innerHTML = table(r.harian, [
-      { k: "kode", t: "Kode" }, { k: "nama", t: "Nama" }, { k: "close", t: "Tutup", cls: () => "num" },
+      { k: "kode", t: "Kode", f: kodeSmw }, { k: "nama", t: "Nama" }, { k: "close", t: "Tutup", cls: () => "num" },
       { k: "chg_pct", t: "Chg %", f: (v) => num(v), cls: (v) => "num " + sign(v) },
       { k: "net_asing_rp", t: "Net asing", f: rp, cls: (v) => "num " + sign(v) },
       { k: "net_asing_pct", t: "% volume", f: (v) => pct(v, 1), cls: () => "num" },
@@ -383,7 +396,7 @@ async function loadSmartMoney(tanggal) {
       { k: "skor", t: "Skor", f: skorBadge }, { k: "kriteria", t: "Kriteria" },
     ]);
     $("#smMulti").innerHTML = r.multi ? table(r.multi, [
-      { k: "kode", t: "Kode" }, { k: "nama", t: "Nama" }, { k: "close", t: "Tutup", cls: () => "num" },
+      { k: "kode", t: "Kode", f: kodeSmw }, { k: "nama", t: "Nama" }, { k: "close", t: "Tutup", cls: () => "num" },
       { k: "net5_rp", t: "Net asing 5h", f: rp, cls: (v) => "num " + sign(v) },
       { k: "hari_beli5", t: "Hari beli", f: (v) => num(v, 0), cls: () => "num" },
       { k: "harga5_pct", t: "Harga 5h %", f: (v) => num(v), cls: (v) => "num " + sign(v) },
@@ -408,6 +421,7 @@ $("#smUnggah").addEventListener("click", (e) => busy(e.target, async () => {
     hasil.push(`${b.tanggal.slice(0, 10)} (${b.saham} saham)`);
   }
   await loadSmartMoney();
+  $("#smwFrame").contentWindow?.location.reload();
   status("#smStatus", `Ditambahkan: ${hasil.join(", ")}`);
 }));
 $("#smTanggal").addEventListener("change", (e) => loadSmartMoney(e.target.value));
@@ -417,4 +431,19 @@ $("#smUnduh").addEventListener("click", () => {
 });
 document.querySelector('.tab[data-tab="smartmoney"]').addEventListener("click", () => {
   if (!$("#smKpi").innerHTML) loadSmartMoney();
+  if (!$("#smwFrame").getAttribute("src")) bukaSmw("");
 });
+
+// ---------- tautan langsung: /?tab=event&kode=ADHI, /?tab=rumor&kode=DGIK, /?tab=smartmoney&kode=BBCA ----------
+(() => {
+  const q = new URLSearchParams(location.search);
+  const tab = q.get("tab"), kode = (q.get("kode") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!tab) return;
+  const btn = document.querySelector(`.tab[data-tab="${CSS.escape(tab)}"]`);
+  if (!btn) return;
+  if (kode && tab === "event") $("#evForm").ticker.value = kode;
+  if (kode && tab === "rumor") { const f = $("#rmForm"); f.kode.value = kode; f.nama.value = ""; f.kata.value = ""; }
+  btn.click();
+  if (kode && tab === "smartmoney") bukaSmw("chart/" + kode);
+  if (kode && tab === "event") setTimeout(() => $("#evForm").requestSubmit(), 300);
+})();

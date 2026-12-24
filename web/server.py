@@ -330,12 +330,55 @@ def wa_simpan(req: WaReq) -> dict:
 
 
 # ---------- Smart Money (file Ringkasan Saham BEI) ----------
-SM_CSV = smart_money.RIWAYAT
+# Satu penyimpanan untuk dua tampilan: penyaring cepat di tab ini dan Smart Money Swing Tool lengkap
+# (folder smart-money-web/, dipasang di /smart-money). Semua file Ringkasan Saham masuk ke database
+# SQLite milik Swing Tool; penyaring cepat membaca dari situ.
 SM_MAX_BYTES = 20 * 1024 * 1024
+SMW_DIR = ROOT / "smart-money-web"
+smw = None  # modul app Swing Tool, bila tersedia
+
+
+def _muat_smw():
+    """Muat Flask app Smart Money Swing Tool sebagai modul 'smw_app' (namanya bentrok dengan app.py di akar)."""
+    import importlib.util
+    import sys
+
+    if not (SMW_DIR / "app.py").exists():
+        return None
+    os.environ.setdefault("SMW_BERITA_DIR", str(DATA))  # berita & isu dashboard ikut tampil di chart Swing Tool
+    if str(SMW_DIR) not in sys.path:
+        sys.path.append(str(SMW_DIR))
+    spec = importlib.util.spec_from_file_location("smw_app", SMW_DIR / "app.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["smw_app"] = mod
+    spec.loader.exec_module(mod)
+    mod.AUTH_PASS = ""  # login sudah ditangani middleware dashboard
+    mod.siapkan_data()
+    return mod
+
+
+try:
+    smw = _muat_smw()
+except Exception as e:  # noqa: BLE001 - dashboard tetap jalan tanpa Swing Tool
+    print("Smart Money Swing Tool tidak dimuat:", e, flush=True)
+
+_SM_KOLOM_DB = {"sebelumnya": "prev", "frekuensi": "frek", "foreign_sell": "f_sell", "foreign_buy": "f_buy",
+                "nonreg_volume": "nr_vol", "nonreg_nilai": "nr_val", "nonreg_frek": "nr_frek"}
+
+
+def _sm_riwayat() -> pd.DataFrame:
+    if smw is None:
+        return smart_money.muat_riwayat(smart_money.RIWAYAT)
+    df = smw.db.query_df("SELECT * FROM ringkasan")
+    if df.empty:
+        return pd.DataFrame(columns=["tanggal", *smart_money.KOLOM.values()])
+    df = df.rename(columns=_SM_KOLOM_DB)
+    df["tanggal"] = pd.to_datetime(df["tanggal"])
+    return df[["tanggal", *smart_money.KOLOM.values()]].sort_values(["kode", "tanggal"]).reset_index(drop=True)
 
 
 def _sm_hasil(tanggal: str | None) -> dict:
-    riw = smart_money.muat_riwayat(SM_CSV)
+    riw = _sm_riwayat()
     try:
         h = smart_money.saring(riw, tanggal)
     except Exception as e:  # noqa: BLE001
@@ -365,12 +408,19 @@ async def sm_unggah(request: Request, nama: str = "") -> dict:
     if len(isi) > SM_MAX_BYTES:
         raise HTTPException(413, "File terlalu besar (maks. 20 MB)")
     try:
-        df = smart_money.muat_file(isi)
+        if smw is not None:
+            if not nama.lower().endswith((".xlsx", ".xls", ".csv")):
+                nama = (nama or "Ringkasan Saham") + ".xlsx"
+            r = smw.ingest.impor_ringkasan(io.BytesIO(isi), nama)
+            tgl, n = r["tanggal"], r["baris"]
+        else:
+            df = smart_money.muat_file(isi)
+            smart_money.perbarui_riwayat([df], smart_money.RIWAYAT)
+            tgl, n = df.tanggal.iloc[0], len(df)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"{nama or 'File'}: {e}") from e
-    riw = smart_money.perbarui_riwayat([df], SM_CSV)
-    return clean({"nama": nama, "tanggal": df.tanggal.iloc[0], "saham": len(df),
-                  "hari_riwayat": riw.tanggal.nunique()})
+    return clean({"nama": nama, "tanggal": str(tgl)[:10], "saham": n,
+                  "hari_riwayat": int(_sm_riwayat()["tanggal"].nunique())})
 
 
 @app.get("/api/smart-money/unduh")
@@ -393,6 +443,15 @@ def plotly_js() -> FileResponse:
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+if smw is not None:
+    from a2wsgi import WSGIMiddleware
+
+    @app.get("/smart-money", include_in_schema=False)
+    def smw_slash() -> Response:
+        return Response(status_code=307, headers={"Location": "/smart-money/"})
+
+    app.mount("/smart-money", WSGIMiddleware(smw.app), name="smart-money")
 
 
 @app.get("/", include_in_schema=False)

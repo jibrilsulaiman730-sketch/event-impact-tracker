@@ -83,7 +83,10 @@ def test_api_smart_money(tmp_path, monkeypatch):
 
     from web import server
 
-    monkeypatch.setattr(server, "SM_CSV", tmp_path / "riw.csv")
+    if server.smw is not None:  # penyimpanan bersama dengan Swing Tool: database SQLite sementara
+        monkeypatch.setattr(server.smw.db, "DB_PATH", str(tmp_path / "smw.db"))
+    else:
+        monkeypatch.setattr(server.smart_money, "RIWAYAT", tmp_path / "riw.csv")
     c = TestClient(server.app)
     assert c.get("/api/smart-money").json()["tanggal"] is None
     assert c.get("/api/smart-money/unduh").status_code == 404

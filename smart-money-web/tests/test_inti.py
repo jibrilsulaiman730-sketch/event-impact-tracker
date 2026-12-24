@@ -53,6 +53,20 @@ def test_backtest_masuk_open_besok():
     assert hasil["horizon"][0]["baris"][0]["n"] == 40 - 5  # sinyal tanpa H hari ke depan tidak dihitung
 
 
+def test_tanggal_bulan_indonesia():
+    import io
+
+    from core import ingest
+
+    df = pd.DataFrame({"Kode Saham": ["ZAAA"], "Sebelumnya": [100], "Tertinggi": [105], "Terendah": [99],
+                       "Penutupan": [104], "Volume": [1e6], "Nilai": [1e8], "Frekuensi": [300],
+                       "Foreign Buy": [3e5], "Foreign Sell": [1e5], "Tanggal Perdagangan Terakhir": ["11 Des 2026"]})
+    buf = io.BytesIO()
+    df.to_excel(buf, index=False)
+    buf.seek(0)
+    assert ingest.parse_ringkasan(buf, "ringkasan.xlsx")["tanggal"].iloc[0] == "2026-12-11"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

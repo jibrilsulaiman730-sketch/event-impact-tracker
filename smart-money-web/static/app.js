@@ -10,8 +10,9 @@ const pct = (v, d = 1) => (v == null || isNaN(v) ? "–" : (v * 100).toFixed(d).
 const spct = (v, d = 1) => (v == null || isNaN(v) ? "–" : (v > 0 ? "+" : "") + pct(v, d));
 const rpM = (v) => (v == null || isNaN(v) ? "–" : (v >= 0 ? "+" : "") + num(v / 1e9, 1) + " M");
 const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "mut");
+// path relatif ("api/..."), supaya jalan di "/" maupun saat dipasang di "/smart-money/" dalam dashboard
 async function api(url, opt = {}) {
-  const r = await fetch(url, opt);
+  const r = await fetch(url.replace(/^\//, ""), opt);
   const j = await r.json();
   if (!r.ok && j.error) throw new Error(j.error);
   return j;
@@ -32,6 +33,7 @@ window.addEventListener("hashchange", route);
 
 async function sideStatus() {
   const s = await api("/api/status");
+  if (s.dashboard) $("#dash-link").style.display = "block";
   $("#side-status").innerHTML = s.jumlah_hari
     ? `Data: <b>${s.jumlah_hari}</b> hari<br>${s.dari} → ${s.sampai}${s.bolong.length ? `<br><span class="warn">⚠ ${s.bolong.length} hari bursa bolong</span>` : ""}`
     : '<span class="warn">Belum ada data. Buka Pengaturan & data.</span>';
@@ -172,7 +174,7 @@ async function drawChart() {
     <div class="row"><div style="flex:1"><h3>4 minggu</h3><div class="heat">${d.heatmap.mingguan.map(heatCell("minggu")).join("")}</div></div>
     <div style="flex:1"><h3>5 hari</h3><div class="heat">${d.heatmap.harian.map(heatCell("tanggal")).join("")}</div></div></div>
     ${brokerHtml(d)}
-  </div><div class="card">${detailHtml(d)}${beritaMini(d.berita)}</div></div>`;
+  </div><div class="card">${detailHtml(d)}${beritaMini(d.berita)}${beritaLuar(d)}</div></div>`;
 
   const opt = (h) => ({ autoSize: true, layout: { background: { color: "#11161c" }, textColor: "#c9d1d9", fontFamily: "Inter,system-ui" },
     grid: { vertLines: { color: "#1c232b" }, horzLines: { color: "#1c232b" } }, rightPriceScale: { borderColor: "#2a323d" },
@@ -231,6 +233,19 @@ function drawBrokerCurves(br) {
 function beritaMini(list) {
   if (!list.length) return '<h3>Berita</h3><p class="mut">Belum ada berita untuk saham ini.</p>';
   return `<h3>Berita</h3>${list.map((b) => `<div class="crit"><span>${esc(b.tanggal)} · ${esc(b.judul)}</span><span class="badge ${b.dampak === "positif" ? "b-pos" : b.dampak === "negatif" ? "b-neg" : ""}">${esc(b.dampak)} · ${esc(b.status)}</span></div>`).join("")}`;
+}
+
+// berita, isu publik, Stockbit & WhatsApp dari dashboard Event Impact Tracker (bila dipasang di dalamnya)
+function beritaLuar(d) {
+  if (!d.dashboard) return "";
+  const lk = (b) => (b.url && /^https?:\/\//.test(b.url) ? `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.judul)}</a>` : esc(b.judul));
+  const list = d.berita_luar || [];
+  const isi = list.length
+    ? list.map((b) => `<div class="crit"><span>${esc(b.tanggal)} · ${lk(b)}</span><span class="badge ${b.sentimen === "positif" ? "b-pos" : b.sentimen === "negatif" ? "b-neg" : ""}">${esc(b.sumber)}${b.label ? " · " + esc(b.label) : ""}</span></div>`).join("")
+    : '<p class="mut">Tidak ada isu/berita untuk saham ini di dashboard.</p>';
+  return `<h3>Dari dashboard (isu, Stockbit, WhatsApp)</h3>${isi}
+    <p style="margin-top:8px"><a href="../?tab=event&kode=${encodeURIComponent(d.kode)}" target="_top">Event study ${esc(d.kode)}</a> ·
+    <a href="../?tab=rumor&kode=${encodeURIComponent(d.kode)}" target="_top">Penelusuran rumor</a></p>`;
 }
 
 // ------------------------------------------------------------ 3. BERITA
@@ -424,7 +439,7 @@ async function pengaturan() {
     <div class="card" style="flex:1"><h3>Ringkasan Saham (.xlsx)</h3><div class="drop">Pilih satu atau banyak file. Nama file harus memuat tanggal (YYYYMMDD), seperti aslinya dari IDX.<br><br>
       <input type="file" id="fr" multiple accept=".xlsx,.xls,.csv"></div><button class="pri" id="ur" style="margin-top:8px">Impor</button></div>
     <div class="card" style="flex:1"><h3>Broker summary (.csv)</h3><div class="drop">Kolom: tanggal, kode, broker, beli_lot, beli_nilai, beli_frek, jual_lot, jual_nilai, jual_frek.
-      <a href="/static/broker_summary_template.csv" download>Unduh template</a><br><br><input type="file" id="fbk" multiple accept=".csv,.xlsx"></div><button class="pri" id="ub" style="margin-top:8px">Impor</button></div>
+      <a href="static/broker_summary_template.csv" download>Unduh template</a><br><br><input type="file" id="fbk" multiple accept=".csv,.xlsx"></div><button class="pri" id="ub" style="margin-top:8px">Impor</button></div>
     <div class="card" style="flex:1"><h3>Folder inbox</h3><p class="mut">Taruh file di <code>data/inbox</code> lalu klik. File diawali "broker" dibaca sebagai broker summary. Isi sekarang: ${st.inbox.length} file.</p><button id="ui">Impor dari inbox</button></div>
   </div><div id="hasilImpor"></div>
   <h2>Kriteria & ambang</h2>
