@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from eit import data, penelusuran, stockbit, whatsapp
+from eit import data, penelusuran, smart_money, stockbit, whatsapp
 from eit.event_study import Config, aggregate_by, results_table, run_study
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -327,6 +327,60 @@ def wa_simpan(req: WaReq) -> dict:
     df = _wa(req)
     n = stockbit.append_csv(whatsapp.ke_berita(df), WA_CSV)
     return {"ditambahkan": n, "berkas": f"data/{WA_CSV.name}"}
+
+
+# ---------- Smart Money (file Ringkasan Saham BEI) ----------
+SM_CSV = smart_money.RIWAYAT
+SM_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _sm_hasil(tanggal: str | None) -> dict:
+    riw = smart_money.muat_riwayat(SM_CSV)
+    try:
+        h = smart_money.saring(riw, tanggal)
+    except Exception as e:  # noqa: BLE001
+        raise _fail(e, 400) from e
+    return h
+
+
+@app.get("/api/smart-money")
+def sm_hasil(tanggal: str | None = None) -> dict:
+    h = _sm_hasil(tanggal)
+    return clean({
+        "tanggal": h["tanggal"], "hari": h["hari"], "n_hari": h["n_hari"],
+        "min_hari_multi": smart_money.MIN_HARI_MULTI,
+        "harian": h["harian"], "multi": h["multi"],
+        "kriteria_harian": smart_money.KRITERIA_HARIAN, "kriteria_multi": smart_money.KRITERIA_MULTI,
+        "parameter": {"min_nilai": smart_money.MIN_NILAI, "min_frek": smart_money.MIN_FREK,
+                      "min_harga": smart_money.MIN_HARGA},
+    })
+
+
+@app.post("/api/smart-money/unggah")
+async def sm_unggah(request: Request, nama: str = "") -> dict:
+    """Body = isi file xlsx mentah (Content-Type application/octet-stream)."""
+    isi = await request.body()
+    if not isi:
+        raise HTTPException(400, "File kosong")
+    if len(isi) > SM_MAX_BYTES:
+        raise HTTPException(413, "File terlalu besar (maks. 20 MB)")
+    try:
+        df = smart_money.muat_file(isi)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"{nama or 'File'}: {e}") from e
+    riw = smart_money.perbarui_riwayat([df], SM_CSV)
+    return clean({"nama": nama, "tanggal": df.tanggal.iloc[0], "saham": len(df),
+                  "hari_riwayat": riw.tanggal.nunique()})
+
+
+@app.get("/api/smart-money/unduh")
+def sm_unduh(tanggal: str | None = None) -> Response:
+    h = _sm_hasil(tanggal)
+    if h["tanggal"] is None:
+        raise HTTPException(404, "Belum ada riwayat; unggah file Ringkasan Saham dulu")
+    nama = f"kandidat_{h['tanggal']:%Y%m%d}.xlsx"
+    return Response(smart_money.ke_excel(h), headers={"Content-Disposition": f'attachment; filename="{nama}"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 # ---------- halaman ----------

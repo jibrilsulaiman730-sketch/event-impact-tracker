@@ -110,6 +110,26 @@ Catatan:
   Pada pemakaian pertama di tab *Dampak BBM*, klik *Unduh data*.
 - Data `data/` dan `laporan/` ikut di-image saat build. Perubahan data perlu di-push agar ter-deploy ulang.
 
+### Smart Money (akumulasi asing)
+
+Penyaring dari file **Ringkasan Saham** harian BEI (idx.co.id → Data Pasar → Ringkasan Perdagangan →
+Ringkasan Saham, .xlsx). Unggah lewat tab *Smart Money* di dashboard, atau:
+
+```bash
+python -m eit.smart_money Ringkasan_Saham-20261211.xlsx [file lain ...]
+```
+
+Tiap file ditambahkan ke `data/riwayat_ringkasan_saham.csv` (tidak di-commit; hari yang sama diganti).
+
+- **Harian**: wajib asing net beli ≥ Rp1 M dan ≥ 10% volume, ditambah skor tutup kuat, harga belum lari,
+  nilai per transaksi besar, dan porsi nego.
+- **Multi-hari** (aktif setelah ≥ 5 hari riwayat): asing beli konsisten, harga tenang, volume naik,
+  transaksi membesar, rentang menyempit. Tampil bila skor ≥ 3.
+
+File BEI hanya memuat beli/jual asing, bukan broker summary; skor tinggi berarti jejak akumulasi,
+bukan rekomendasi. Di Render paket free, riwayat hilang saat layanan restart (pakai disk berbayar
+atau unggah ulang).
+
 ### Penelusuran rumor
 
 ```bash
